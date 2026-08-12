@@ -10,6 +10,7 @@ Read-only against Sleeper. No backend — CORS is open, so it runs as a static p
 
 ```bash
 node tools/buildPlayerMap.mjs   # once, and again whenever the rankings CSV changes
+node tools/selftest.mjs         # 38 checks over the pure logic, no network needed
 bash serve.sh                   # http://localhost:8000
 ```
 
@@ -65,6 +66,7 @@ js/ui.js              rendering
 js/app.js             wiring and the poll loop
 tools/buildPlayerMap.mjs  regenerates data/player-map.json
 tools/replay.mjs          synthetic draft for offline work
+tools/selftest.mjs        logic checks (snake math, need model, engine)
 ```
 
 ## Findings
