@@ -16,28 +16,41 @@
 
 import { API_BASE } from './config.js';
 
-/** ETags per URL, so polling can ask for a 304 instead of re-downloading picks. */
+/**
+ * Last-seen ETag per URL.
+ *
+ * These can only be compared client-side, not sent back. Sleeper exposes `etag` via
+ * `access-control-expose-headers` so it's readable, but `If-None-Match` is not a
+ * CORS-safelisted request header, and adding it turns the GET into a preflighted
+ * request — Sleeper answers OPTIONS with 204 and *no* `access-control-allow-headers`,
+ * so the browser blocks the real request and fetch rejects with "Failed to fetch".
+ *
+ * Verified directly against /draft/<id>/picks: plain GET 200, same GET with
+ * If-None-Match fails. So we pay the bandwidth and just skip the re-render.
+ */
 const etags = new Map();
 
 /**
  * @param {string} path
- * @param {{useEtag?: boolean}} [options]
+ * @param {{trackEtag?: boolean}} [options]
  * @returns {Promise<{data: any, notModified: boolean}>}
  */
 async function get(path, options = {}) {
   const url = `${API_BASE}${path}`;
-  const headers = {};
-  if (options.useEtag && etags.has(url)) headers['If-None-Match'] = etags.get(url);
+  const response = await fetch(url);
 
-  const response = await fetch(url, { headers });
-
-  if (response.status === 304) return { data: null, notModified: true };
   if (!response.ok) throw new Error(`${path} → HTTP ${response.status}`);
 
-  const etag = response.headers.get('etag');
-  if (etag) etags.set(url, etag);
+  const data = await response.json();
 
-  return { data: await response.json(), notModified: false };
+  if (options.trackEtag) {
+    const etag = response.headers.get('etag');
+    const unchanged = etag != null && etags.get(url) === etag;
+    if (etag) etags.set(url, etag);
+    return { data, notModified: unchanged };
+  }
+
+  return { data, notModified: false };
 }
 
 /** @returns {Promise<any>} */
@@ -69,13 +82,13 @@ export async function getDraft(draftId) {
 }
 
 /**
- * Poll target. Returns notModified when the ETag matched, so the caller can skip a
- * re-render entirely.
+ * Poll target. `notModified` means the ETag matched the previous response, so the
+ * caller can skip re-rendering — the payload was still downloaded (see above).
  * @returns {Promise<{picks: Pick[]|null, notModified: boolean}>}
  */
 export async function getDraftPicks(draftId) {
-  const { data, notModified } = await get(`/draft/${draftId}/picks`, { useEtag: true });
-  return { picks: notModified ? null : (data ?? []), notModified };
+  const { data, notModified } = await get(`/draft/${draftId}/picks`, { trackEtag: true });
+  return { picks: data ?? [], notModified };
 }
 
 /** @returns {Promise<{user_id: string, display_name: string}|null>} */

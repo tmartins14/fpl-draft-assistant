@@ -43,8 +43,17 @@ access-control-allow-credentials: true
 access-control-expose-headers: etag,date
 ```
 
-The exposed `etag` also means polling can send `If-None-Match` and get a cheap `304` when nothing
-has changed. The conditional backend in spec §8 is dead scope.
+The conditional backend in spec §8 is dead scope.
+
+**But the exposed `etag` does not buy conditional requests.** It is readable, yet `If-None-Match`
+is not a CORS-safelisted request header, so sending it promotes the GET to a preflighted request —
+and Sleeper answers `OPTIONS` with `204` and **no `access-control-allow-headers`**, so the browser
+blocks the real request and `fetch` rejects with "Failed to fetch".
+
+Verified directly against `/draft/<id>/picks` from a page: plain GET → `200`; identical GET with
+`If-None-Match` → fails. The ETag is therefore only useful compared client-side, to skip a
+re-render. The payload is downloaded every poll regardless — it is a few KB, so this costs nothing
+that matters.
 
 ## League and draft shape
 

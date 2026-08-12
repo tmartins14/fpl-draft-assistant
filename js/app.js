@@ -208,11 +208,12 @@ async function poll() {
     }
 
     const { picks, notModified } = await getDraftPicks(state.connection.draftId);
-    if (!notModified && picks) state.picks = picks;
+    if (picks) state.picks = picks;
 
     state.lastSyncedAt = Date.now();
     state.backoffMs = 0;
-    render();
+    // Nothing changed since the last poll — skip the re-render, keep the clock ticking.
+    if (!notModified) render();
 
     if (state.draft.status === 'complete') {
       stopPolling();
