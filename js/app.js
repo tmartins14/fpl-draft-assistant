@@ -7,12 +7,12 @@
  */
 
 import {
-  CONNECT_ATTEMPTS, CONNECT_RETRY_MS, PATHS, POLL_BACKOFF_MAX_MS, POLL_INTERVAL_MS, SPORT,
-  STORAGE_KEYS,
+  CONNECT_ATTEMPTS, CONNECT_RETRY_MS, LEAGUE_RECHECK_POLLS, PATHS, POLL_BACKOFF_MAX_MS,
+  POLL_INTERVAL_MS, SPORT, STORAGE_KEYS,
 } from './config.js';
 import {
   getDraft, getDraftPicks, getLeague, getLeagueDrafts, getLeagueRosters, getLeagueUsers,
-  getPlayers, getUser,
+  getPlayers, getUser, clearEtags,
 } from './sleeper.js';
 import { computeDraftState, findMySlot, indexPicks } from './draftState.js';
 import { buildMarket, demandAhead } from './market.js';
@@ -48,6 +48,8 @@ const state = {
   pollTimer: null,
   backoffMs: 0,
   nextPollAt: null,
+  lastPickCount: 0,
+  pollsSinceLeagueCheck: 0,
 };
 
 /* ---------- persistence ---------- */
@@ -156,6 +158,36 @@ async function connectWithRetry() {
   }
 }
 
+/**
+ * Throw away everything derived from the network and resolve it again.
+ *
+ * Use after a league reset, a re-draft, or any time the board looks out of step: it
+ * re-reads the league (including which draft is current), the rosters, my roster_id and
+ * draft slot, and drops every cached ETag. Marks and connection settings survive.
+ */
+async function fullRefresh(reason) {
+  stopPolling();
+  clearEtags();
+
+  state.draft = null;
+  state.picks = [];
+  state.myRosterId = null;
+  state.mySlot = null;
+  state.teamNameByRosterId = new Map();
+  state.teamNameBySlot = new Map();
+  state.lastSyncedAt = null;
+
+  ui.renderSync({ status: 'idle', text: 'refreshing…' });
+  try {
+    await connectWithRetry();
+    // Added after connecting, not before: connect() clears banners, so a reason set
+    // up front would be wiped by the very refresh it triggered.
+    if (reason) addBanner('info', reason);
+  } catch (error) {
+    reportConnectFailure(error);
+  }
+}
+
 async function connect() {
   clearBanners();
   const { leagueId, username } = state.connection;
@@ -169,10 +201,21 @@ async function connect() {
     addBanner('warn', `League sport is "${state.league.sport}", expected "${SPORT}". Player data may not match.`);
   }
 
-  if (!state.connection.draftId) {
-    const drafts = await getLeagueDrafts(leagueId);
-    state.connection.draftId = state.league.draft_id ?? drafts[0]?.draft_id ?? '';
-    if (!state.connection.draftId) throw new Error('No draft found for this league');
+  // The league's own draft_id is authoritative. Resetting a league creates a *new*
+  // draft, so a stored id silently goes stale and the app would poll a draft nobody is
+  // using — which looks exactly like polling being broken.
+  const leagueDraftId = state.league.draft_id
+    ?? (await getLeagueDrafts(leagueId))[0]?.draft_id
+    ?? '';
+
+  if (!leagueDraftId && !state.connection.draftId) {
+    throw new Error('No draft found for this league');
+  }
+  if (leagueDraftId && state.connection.draftId && leagueDraftId !== state.connection.draftId) {
+    addBanner('info', `This league now points at a different draft (${leagueDraftId}) — switched to it. The old one was ${state.connection.draftId}.`);
+    state.connection.draftId = leagueDraftId;
+  } else if (!state.connection.draftId) {
+    state.connection.draftId = leagueDraftId;
   }
 
   const [draft, users, rosters, user] = await Promise.all([
@@ -203,7 +246,16 @@ async function connect() {
 
   refreshSlotMapping();
   saveConnection();
+  fillConnectionForm();
   startPolling();
+}
+
+/** Keep the form showing what's actually in use — the draft id can change under us. */
+function fillConnectionForm() {
+  document.getElementById('leagueId').value = state.connection.leagueId;
+  document.getElementById('draftId').value = state.connection.draftId;
+  document.getElementById('username').value = state.connection.username;
+  document.getElementById('pollSeconds').value = state.connection.pollSeconds;
 }
 
 /**
@@ -248,8 +300,31 @@ async function poll() {
       refreshSlotMapping();
     }
 
+    // Re-read the league occasionally so a reset is noticed without being told. It
+    // creates a new draft, and nothing else in the poll loop would ever see that.
+    state.pollsSinceLeagueCheck = (state.pollsSinceLeagueCheck ?? 0) + 1;
+    if (state.pollsSinceLeagueCheck >= LEAGUE_RECHECK_POLLS) {
+      state.pollsSinceLeagueCheck = 0;
+      const league = await getLeague(state.connection.leagueId);
+      if (league.draft_id && league.draft_id !== state.connection.draftId) {
+        state.league = league;
+        await fullRefresh('The league switched to a new draft — resynced automatically.');
+        return;
+      }
+      state.league = league;
+    }
+
     const { picks, notModified } = await getDraftPicks(state.connection.draftId);
     if (picks) state.picks = picks;
+
+    // Picks going backwards means the draft was reset under us; the roster and slot
+    // mapping we cached are no longer trustworthy.
+    if (picks && picks.length < state.lastPickCount) {
+      state.lastPickCount = 0;
+      await fullRefresh('Pick count dropped — the draft was reset, so everything was resynced.');
+      return;
+    }
+    state.lastPickCount = picks?.length ?? state.lastPickCount;
 
     state.lastSyncedAt = Date.now();
     state.backoffMs = 0;
@@ -474,6 +549,11 @@ function bindEvents() {
     }
   });
 
+  document.getElementById('refreshBtn').addEventListener('click', () => {
+    if (!state.connection.leagueId) return;
+    fullRefresh();
+  });
+
   document.getElementById('disconnectBtn').addEventListener('click', () => {
     stopPolling();
     ui.renderSync({ status: 'idle', text: 'polling stopped' });
@@ -557,10 +637,7 @@ async function main() {
     }
   }
 
-  document.getElementById('leagueId').value = state.connection.leagueId;
-  document.getElementById('draftId').value = state.connection.draftId;
-  document.getElementById('username').value = state.connection.username;
-  document.getElementById('pollSeconds').value = state.connection.pollSeconds;
+  fillConnectionForm();
 
   render();
   setInterval(tickSyncLabel, 1000);

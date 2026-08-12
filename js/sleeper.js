@@ -31,6 +31,16 @@ import { API_BASE } from './config.js';
 const etags = new Map();
 
 /**
+ * Forget every cached ETag.
+ *
+ * Needed on a full refresh: after a league reset the pick list can legitimately return
+ * to what it was before, and a matching ETag would be read as "nothing changed".
+ */
+export function clearEtags() {
+  etags.clear();
+}
+
+/**
  * @param {string} path
  * @param {{trackEtag?: boolean}} [options]
  * @returns {Promise<{data: any, notModified: boolean}>}

@@ -21,6 +21,11 @@ League ID, draft ID and username are entered once in Settings and persist in `lo
 `local-config.json` (git-ignored) prefills them; it is deliberately not committed, because this
 project's context files live in a public repo.
 
+**Refresh** in the top bar re-reads everything from scratch — the league, which draft is current,
+the rosters, your `roster_id` and draft slot — and drops cached ETags. Use it after resetting a
+league or re-drafting. Marks and settings survive. The app also detects a reset on its own: it
+re-checks the league about once a minute, and treats the pick count going backwards as a reset.
+
 **Keep the tab visible during the draft.** Chrome throttles timers in hidden tabs to roughly one
 per second, so a backgrounded tab polls about once a minute instead of every 6s. The app re-polls
 the moment you switch back, but a visible tab stays current.

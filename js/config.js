@@ -175,3 +175,12 @@ export const SLOT_ELIGIBILITY = {
 };
 
 export const BENCH_SLOT = 'BN';
+
+/**
+ * Re-read the league every N polls to notice a reset.
+ *
+ * A reset creates a brand new draft, and nothing else in the poll loop would ever see
+ * that — the app would keep polling a draft nobody is using. At 6s polls this checks
+ * about once a minute, which costs one extra request per minute.
+ */
+export const LEAGUE_RECHECK_POLLS = 10;
