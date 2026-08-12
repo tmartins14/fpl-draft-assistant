@@ -37,9 +37,15 @@ function slotForPick(pickNo, teams) {
 }
 
 /**
- * Pick order: mostly best-available, but each team reaches a little, and once a team's
- * GK slot is open late they take a keeper. Enough realism to exercise the need model
- * and the endgame fallback.
+ * Each bot leans toward a position, so positional runs actually happen. A draft where
+ * everyone takes best-available has no market to model, which would make the Market
+ * panel and the survival numbers untestable offline.
+ */
+const TEAM_BIAS = ['D', 'M', 'F', 'M', 'D', 'F', 'M', 'D'];
+
+/**
+ * Pick order: mostly best-available at the team's preferred position, with some reach,
+ * and a keeper late. Enough realism to exercise the need model and the market.
  */
 function buildPickStream({ ranked, goalkeepers, random }) {
   const pool = ranked.filter((p) => p.playerId);
@@ -58,9 +64,15 @@ function buildPickStream({ ranked, goalkeepers, random }) {
       player = keepers.shift();
       takenGk.add(rosterId);
     } else if (pool.length) {
-      // Reach up to 4 spots down the board rather than always taking the top name.
+      const wanted = TEAM_BIAS[slot - 1];
+      const preferred = random() < 0.65
+        ? pool.map((p, i) => (p.pos === wanted ? i : -1)).filter((i) => i >= 0)
+        : [];
+      // Reach up to 4 spots down rather than always taking the very top name.
       const reach = Math.floor(random() ** 2 * 5);
-      const index = Math.min(reach, pool.length - 1);
+      const index = preferred.length
+        ? preferred[Math.min(reach, preferred.length - 1)]
+        : Math.min(reach, pool.length - 1);
       player = pool.splice(index, 1)[0];
     } else if (keepers.length) {
       player = keepers.shift();

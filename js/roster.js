@@ -21,7 +21,7 @@
  * @property {number} score               0-1+, higher is more urgent.
  */
 
-import { BENCH_SLOT, SLOT_ELIGIBILITY } from './config.js';
+import { BENCH_SLOT, DEFER_GK, SLOT_ELIGIBILITY } from './config.js';
 
 const POSITIONS = ['GK', 'D', 'M', 'F'];
 
@@ -86,12 +86,16 @@ function eligibleSlotCount(player, slots) {
  * @param {{roster: Array, rosterPositions: string[], picksRemaining: number}} input
  * @returns {{needs: PositionNeed[], slots: SlotState[], bench: Object[], benchCount: number}}
  */
-export function computeNeeds({ roster, rosterPositions, picksRemaining }) {
+export function computeNeeds({ roster, rosterPositions, picksRemaining, deferGoalkeeper = DEFER_GK }) {
   const { starterSlots, benchCount } = parseRosterPositions(rosterPositions);
   const { slots, bench } = fillSlots(roster, starterSlots);
 
   const openSlots = slots.filter((s) => !s.filledBy);
   const starterSlotsRemaining = openSlots.length;
+
+  // GK is held at zero until the final pick — see DEFER_GK. The slot stays visible in
+  // `slots`, it just stops competing with decisions that actually matter.
+  const gkDeferred = deferGoalkeeper && picksRemaining > 1;
 
   // As remaining picks approach remaining starting slots, every open slot is urgent.
   const slack = Math.max(0, picksRemaining - starterSlotsRemaining);
@@ -110,17 +114,36 @@ export function computeNeeds({ roster, rosterPositions, picksRemaining }) {
     const filled = slots.filter((s) => s.filledBy?.position === pos).length;
 
     const raw = dedicatedRemaining + flexRemaining;
+    const deferred = pos === 'GK' && gkDeferred;
     return {
       pos,
       dedicatedRemaining,
       flexRemaining: Number(flexRemaining.toFixed(2)),
       required,
       filled,
-      score: Number((raw * pressure).toFixed(3)),
+      deferred,
+      score: deferred ? 0 : Number((raw * pressure).toFixed(3)),
     };
   });
 
-  return { needs, slots, bench, benchCount, benchRemaining: benchCount - bench.length };
+  const goalkeeperFilled = slots.some((s) => s.slot === 'GK' && s.filledBy);
+
+  return {
+    needs,
+    slots,
+    bench,
+    benchCount,
+    // Never report negative free slots. Overflow is real and means the roster is
+    // illegal — players spilled onto the bench because a starting slot went unfilled,
+    // which is exactly what happens if the draft ends with no goalkeeper.
+    benchRemaining: Math.max(0, benchCount - bench.length),
+    benchOverflow: Math.max(0, bench.length - benchCount),
+    gkDeferred,
+    goalkeeperFilled,
+    // The final pick with an empty GK slot is forced: a legal XI needs a keeper and
+    // there is no next pick to fix it.
+    goalkeeperForced: !goalkeeperFilled && picksRemaining <= 1,
+  };
 }
 
 /**

@@ -60,6 +60,73 @@ export const RISK_MEDIUM_FACTOR = 2.0;
 /** Weight applied to a position's need when ranking the shortlist. */
 export const NEED_WEIGHT = 0.45;
 
+/* ---------- market model (js/market.js) ---------- */
+
+/**
+ * How much of an opponent's likely pick comes from the observed run rate versus their
+ * computed roster need. Needs alone miss a run in progress; run rates alone miss that a
+ * team has already filled the position they were running on.
+ */
+export const MARKET_BLEND = 0.35;
+
+/** How many recent picks count as "what's happening right now". */
+export const RUN_WINDOW = 12;
+
+/**
+ * Within a position, how sharply the chance of being taken falls off per better player
+ * still available. 0.45 means the second-best at a position is ~45% as likely to go as
+ * the best — teams overwhelmingly take the top of their board at the position they need.
+ */
+export const WITHIN_POSITION_DECAY = 0.45;
+
+/* ---------- scoring (js/recommend.js) ---------- */
+
+/**
+ * Weight on opportunity cost — how much better this player is than whoever would
+ * realistically still be there at my next pick.
+ *
+ * This is the "balanced" setting: it will reach a few ranks, occasionally a round, when
+ * the drop-off at a position is steep. Raise it to reach harder, drop it to 0 to get
+ * v1's behaviour of straight best-available-by-need.
+ */
+export const DROPOFF_WEIGHT = 1.0;
+
+/**
+ * Decay constant for turning an aggregate score into value: `exp(-agg / this)`.
+ *
+ * Linear normalisation was tried first and is wrong on this data — agg runs 1 to 167, so
+ * the whole of the top 24 lands between 0.87 and 1.0. A 13% value gap then loses to a 90%
+ * need gap, and the engine recommends a tier-2 defender over Bruno Fernandes at pick 1.
+ * Value in a draft falls off far faster than that: at 40, the top player scores 0.98 and
+ * rank 18 scores 0.64.
+ */
+export const VALUE_DECAY = 40;
+
+/** Mark multipliers. Star and flag are a thumb on the scale, not an override. */
+export const STAR_BOOST = 1.15;
+export const FLAG_PENALTY = 0.65;
+
+/* ---------- mark windows ---------- */
+
+/** Must-draft may be recommended at most this many rounds before their expected round. */
+export const MUST_EARLY_ROUNDS = 1;
+
+/** Do-not-draft resurfaces if they're this many tiers better than the next player. */
+export const NEVER_TIER_GAP = 2;
+
+/** Do-not-draft resurfaces once this many rounds past their expected round. */
+export const NEVER_LATE_ROUNDS = 2;
+
+/**
+ * Hold GK need at zero until the final pick.
+ *
+ * 122 goalkeepers sit at the 19 inferred EPL clubs and the league consumes at most 8, so
+ * ~114 remain even at the last pick. There is no scarcity argument for spending an
+ * earlier one, and an open GK slot otherwise inflates need pressure against real
+ * decisions.
+ */
+export const DEFER_GK = true;
+
 /**
  * Below this many ranked players left *at a position I still need*, the board offers
  * unranked Sleeper players at that position.

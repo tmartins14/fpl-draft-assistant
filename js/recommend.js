@@ -1,27 +1,48 @@
 /**
- * Recommendation engine v1.
+ * Recommendation engine v2 — opportunity cost, not rank order.
  *
- * A heuristic, deliberately not a model: every number here should be explainable out
- * loud while the clock runs. Two inputs combine — how badly I need a position, and how
- * likely a player is to be gone before I pick again.
+ * Still a heuristic, and still bound by the rule that every number must be explainable
+ * out loud while the clock runs. What changed is the question it answers.
  *
- * No opponent modelling and no learning from this league's tendencies. If it's wrong in
- * practice that's a v2 problem.
+ * v1 asked "who is best, adjusted for need?" — which inside this ranking set is close to
+ * useless, because tiers 5 and 7 hold 58 of the 150 players and each spans about four
+ * rounds. Consensus rank is flat across them, so ordering by it is nearly arbitrary
+ * exactly where most picks happen.
+ *
+ * v2 asks the question a drafter actually faces: **how much better is this player than
+ * whoever I could still get at this position next time round?** That difference — the
+ * drop-off — is what makes taking a forward now over a better-ranked midfielder correct
+ * when the forwards are about to disappear. Inside a flat tier every player has near
+ * identical value, so drop-off and need decide, which is precisely "choose within a tier
+ * based on who else is drafting".
  *
  * @typedef {Object} Candidate
  * @property {Object} player      Ranked CSV player, joined to Sleeper identity.
- * @property {number} value       Need-weighted score; the shortlist sort key.
+ * @property {number} value       Final score; the shortlist sort key.
+ * @property {number} baseValue   Consensus value alone, 0..1.
+ * @property {number} dropOff     baseValue minus the expected best still there next pick.
+ * @property {number} survival    Probability they last until my next pick, 0..1.
  * @property {'high'|'medium'|'low'} risk
  * @property {string} riskLabel
+ * @property {string} mark        must | star | flag | never | ''
+ * @property {string[]} reasons   Why this player is where they are.
  * @property {{level: string, label: string}} variance
  */
 
 import {
+  DROPOFF_WEIGHT,
   ENDGAME_POSITION_THRESHOLD,
+  FLAG_PENALTY,
   HIGH_VARIANCE_SPREAD,
+  MUST_EARLY_ROUNDS,
   NEED_WEIGHT,
+  NEVER_LATE_ROUNDS,
+  NEVER_TIER_GAP,
   RISK_MEDIUM_FACTOR,
+  STAR_BOOST,
+  VALUE_DECAY,
 } from './config.js';
+import { survivalProbability } from './market.js';
 import { varianceOf } from './rankings.js';
 
 /**
@@ -54,16 +75,88 @@ export function survivalRisk(index, picksUntilMyTurn, unknownReason = 'draft ord
 }
 
 /**
- * Need-weighted value. Lower agg is better, so it's inverted into a descending score
- * and then lifted by the need for that player's position.
+ * Consensus value on a 0..1 scale, decaying exponentially with the aggregate score.
+ *
+ * Agg rather than rank, because agg preserves the gaps — ranks 41 and 70 are 29 apart
+ * either way, but their agg scores say those 29 places are worth far less than the 29
+ * between ranks 1 and 30.
+ *
+ * Exponential rather than linear: see VALUE_DECAY in config.js. Linear normalisation
+ * compresses the entire elite tier into a few percent and lets need outvote talent.
  */
-function candidateValue(player, needScore, poolSize) {
-  const base = (poolSize - rankIndexOf(player, poolSize)) / poolSize;
-  return Number((base * (1 + NEED_WEIGHT * needScore)).toFixed(4));
+function baseValueOf(player) {
+  return Math.exp(-player.agg / VALUE_DECAY);
 }
 
-function rankIndexOf(player, poolSize) {
-  return Math.min(player.rank ?? poolSize, poolSize);
+/**
+ * The realistic best I'd still get at this position if I skip it now.
+ *
+ * Walks the available players at a position in order, weighting each by the chance they
+ * are the best survivor: they last, and everyone better is gone.
+ *
+ * @param {Array<{player: Object, survival: number, baseValue: number}>} atPosition
+ * @returns {number}
+ */
+function expectedBestAtNextPick(atPosition) {
+  let allBetterGone = 1;
+  let expected = 0;
+
+  for (const entry of atPosition) {
+    expected += entry.baseValue * entry.survival * allBetterGone;
+    allBetterGone *= 1 - entry.survival;
+    if (allBetterGone < 0.001) break;
+  }
+  return expected;
+}
+
+/** Where a player would go if the draft followed consensus exactly. */
+export function expectedRound(player, teams) {
+  if (!player.rank || !teams) return null;
+  return Math.ceil(player.rank / teams);
+}
+
+/**
+ * Should a 🔒 must-draft player be pinned to the top yet?
+ *
+ * Two ways in, per the rules set for this: at most one round earlier than where they
+ * should go, or once the tier above them is effectively gone by my next turn ("late in
+ * the previous tier, early in theirs").
+ */
+export function mustDraftWindow({ player, teams, currentRound, betterTierCount, picksUntilMyTurn }) {
+  const due = expectedRound(player, teams);
+  const nearlyDue = due != null && currentRound >= due - MUST_EARLY_ROUNDS;
+  const tierBoundary = picksUntilMyTurn != null && betterTierCount <= picksUntilMyTurn;
+
+  if (nearlyDue) return { open: true, reason: `due around R${due}` };
+  if (tierBoundary) {
+    return { open: true, reason: `only ${betterTierCount} left above tier ${player.tier}` };
+  }
+  return { open: false, reason: due ? `too early — expected R${due}` : 'too early' };
+}
+
+/**
+ * Should a 🚫 do-not-draft player resurface?
+ *
+ * Excluded outright unless they've become value too large to ignore: two full tiers
+ * better than the next player, or two rounds past where they should have gone.
+ */
+export function neverDraftEscape({ player, teams, currentRound, nextBestTier }) {
+  const due = expectedRound(player, teams);
+  const tierGap = nextBestTier != null ? nextBestTier - player.tier : 0;
+
+  if (tierGap >= NEVER_TIER_GAP) {
+    return { escaped: true, reason: `${tierGap} tiers above the next player` };
+  }
+  if (due != null && currentRound >= due + NEVER_LATE_ROUNDS) {
+    return { escaped: true, reason: `${currentRound - due} rounds past R${due}` };
+  }
+  return { escaped: false, reason: '' };
+}
+
+function markMultiplier(mark) {
+  if (mark === 'star') return STAR_BOOST;
+  if (mark === 'flag') return FLAG_PENALTY;
+  return 1;
 }
 
 /**
@@ -75,40 +168,179 @@ function rankIndexOf(player, poolSize) {
  * @param {Set<string>} input.flagged
  * @returns {{shortlist: Candidate[], bestOverall: Candidate|null, bestByPosition: Record<string, Candidate>, dontLetSlip: Candidate[], atRisk: Candidate[]}}
  */
-export function recommend({ available, needScores, picksUntilMyTurn, starred, flagged, unknownReason }) {
-  const poolSize = Math.max(available.length, 1);
+export function recommend({
+  available,
+  needScores,
+  picksUntilMyTurn,
+  marks = new Map(),
+  market = { live: false, upcoming: [] },
+  teams = 8,
+  currentRound = 1,
+  unknownReason,
+}) {
+  if (available.length === 0) {
+    return {
+      shortlist: [], mustDraft: [], bestOverall: null, bestByPosition: {}, atRisk: [], dontLetSlip: [],
+    };
+  }
 
-  const candidates = available.map((player, index) => {
-    const { risk, label } = survivalRisk(index, picksUntilMyTurn, unknownReason);
+  // Index within position drives both survival and the drop-off walk, so build it once.
+  const seenAtPosition = {};
+  const enriched = available.map((player, index) => {
+    const rankWithinPosition = seenAtPosition[player.pos] ?? 0;
+    seenAtPosition[player.pos] = rankWithinPosition + 1;
+
     return {
       player,
       index,
-      value: candidateValue(player, needScores[player.pos] ?? 0, poolSize),
-      risk,
-      riskLabel: label,
-      variance: varianceOf(player, HIGH_VARIANCE_SPREAD),
-      starred: starred.has(player.playerId),
+      rankWithinPosition,
+      baseValue: baseValueOf(player),
+      survival: survivalProbability({ player, rankWithinPosition, market }),
     };
   });
 
-  const eligible = candidates.filter((c) => !flagged.has(c.player.playerId));
-  const shortlist = [...eligible].sort((a, b) => b.value - a.value);
+  // What I'd realistically still get at each position next time round.
+  const byPosition = {};
+  for (const entry of enriched) {
+    (byPosition[entry.player.pos] ??= []).push(entry);
+  }
+  const fallbackValue = Object.fromEntries(
+    Object.entries(byPosition).map(([pos, entries]) => [pos, expectedBestAtNextPick(entries)]),
+  );
+
+  const maxNeed = Math.max(0, ...Object.values(needScores ?? {}));
+
+  const candidates = [];
+  const excluded = [];
+
+  for (const entry of enriched) {
+    const { player } = entry;
+    const mark = marks.get(player.playerId) ?? '';
+    const { risk, label } = survivalRisk(entry.index, picksUntilMyTurn, unknownReason);
+
+    if (mark === 'never') {
+      // "The next player" means the best available other than this one. Comparing
+      // against available[0] makes the rule unreachable, since that is this player
+      // whenever they top the board and is always at least as good otherwise.
+      const nextBest = entry.index === 0 ? available[1] : available[0];
+      const escape = neverDraftEscape({
+        player, teams, currentRound, nextBestTier: nextBest?.tier ?? null,
+      });
+      if (!escape.escaped) {
+        excluded.push({ player, reason: escape.reason });
+        continue;
+      }
+      entry.escapeReason = escape.reason;
+    }
+
+    // Need is normalised against the most-needed position, so NEED_WEIGHT means what it
+    // says: the multiplier runs 1..1+NEED_WEIGHT. Feeding raw need in gives a swing of
+    // up to 3.2x, which buries the second-best player in the draft under a positional
+    // preference on an empty roster.
+    const need = maxNeed > 0 ? (needScores[player.pos] ?? 0) / maxNeed : 0;
+    const dropOff = entry.baseValue - (fallbackValue[player.pos] ?? 0);
+    const score = (entry.baseValue + DROPOFF_WEIGHT * dropOff)
+      * (1 + NEED_WEIGHT * need)
+      * markMultiplier(mark);
+
+    candidates.push({
+      ...entry,
+      mark,
+      value: Number(score.toFixed(4)),
+      dropOff: Number(dropOff.toFixed(4)),
+      risk,
+      riskLabel: label,
+      variance: varianceOf(player, HIGH_VARIANCE_SPREAD),
+      starred: mark === 'star',
+      reasons: buildReasons({ entry, need, dropOff, mark, market }),
+    });
+  }
+
+  const shortlist = [...candidates].sort((a, b) => b.value - a.value);
+
+  // 🔒 must-draft players are pinned once their window opens — but only then, so the
+  // engine never pushes me to reach more than a round early.
+  const mustDraft = [];
+  for (const candidate of candidates) {
+    if (candidate.mark !== 'must') continue;
+    const betterTierCount = available.filter((p) => p.tier < candidate.player.tier).length;
+    const window = mustDraftWindow({
+      player: candidate.player,
+      teams,
+      currentRound,
+      betterTierCount,
+      picksUntilMyTurn,
+    });
+    candidate.mustWindow = window;
+    if (window.open) mustDraft.push(candidate);
+  }
+  mustDraft.sort((a, b) => a.survival - b.survival);
 
   const bestByPosition = {};
-  for (const c of eligible) {
+  for (const c of shortlist) {
     if (!bestByPosition[c.player.pos]) bestByPosition[c.player.pos] = c;
   }
 
-  const atRisk = eligible.filter((c) => c.risk === 'high');
+  const atRisk = candidates.filter((c) => c.risk === 'high');
 
   return {
     shortlist,
-    bestOverall: eligible[0] ?? null,
+    mustDraft,
+    excluded,
+    bestOverall: mustDraft[0] ?? shortlist[0] ?? null,
     bestByPosition,
     atRisk,
     // The actionable signal: players I've marked that probably won't last.
-    dontLetSlip: atRisk.filter((c) => c.starred),
+    dontLetSlip: atRisk.filter((c) => c.mark === 'star' || c.mark === 'must'),
   };
+}
+
+/** Short phrases explaining a placement — shown per row, because an unexplained score is noise. */
+function buildReasons({ entry, need, dropOff, mark, market }) {
+  const reasons = [];
+  const { player } = entry;
+
+  if (need > 0.15) reasons.push(`${player.pos} need ${Math.round(need * 100)}%`);
+  if (market.live) reasons.push(`${Math.round(entry.survival * 100)}% survives`);
+  if (dropOff > 0.06) reasons.push(`steep drop-off at ${player.pos}`);
+  if (entry.escapeReason) reasons.push(`normally excluded, but ${entry.escapeReason}`);
+  if (mark === 'flag') reasons.push('flagged — demoted');
+  reasons.push(`tier ${player.tier}`);
+
+  return reasons;
+}
+
+/**
+ * The final pick with an empty GK slot: replace the shortlist with goalkeepers only.
+ *
+ * A legal starting XI needs a keeper and there is no next pick to fix it, so outfielders
+ * are suppressed entirely rather than merely outranked. Waiting this long is free —
+ * ~122 keepers exist at EPL clubs and the league consumes at most 8.
+ *
+ * @param {Object} result        The result from recommend(), mutated in place.
+ * @param {Array} goalkeepers    From goalkeeperOptions(), already ordered.
+ * @param {Map<string, string>} marks
+ * @returns {Object} the same result
+ */
+export function forceGoalkeeperPick(result, goalkeepers, marks = new Map(), limit = 15) {
+  result.forcedGoalkeeper = true;
+  result.mustDraft = [];
+  result.shortlist = goalkeepers.slice(0, limit).map((gk) => ({
+    player: { ...gk, tier: null, rank: null },
+    value: 0,
+    baseValue: 0,
+    dropOff: 0,
+    survival: 1,
+    index: 0,
+    risk: 'low',
+    riskLabel: 'last pick — keeper required',
+    mark: marks.get(gk.playerId) ?? '',
+    variance: { level: 'unknown', label: 'unranked' },
+    reasons: ['last pick', 'GK required for a legal XI'],
+  }));
+  result.bestOverall = result.shortlist[0] ?? null;
+  result.bestByPosition = result.shortlist.length ? { GK: result.shortlist[0] } : {};
+  return result;
 }
 
 /**

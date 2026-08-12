@@ -54,10 +54,23 @@
 <main class="layout">
 
   <aside class="col col-recs">
+    <section class="panel" id="mustPanel" hidden>
+      <h2>Must draft now</h2>
+      <p class="panel-note">🔒 players whose window has opened — no more than a round early.</p>
+      <ul id="mustDraft" class="slip-list must-list"></ul>
+    </section>
+
     <section class="panel">
       <h2>Recommended</h2>
       <div id="bestOverall" class="best-overall"></div>
       <ol id="shortlist" class="shortlist"></ol>
+    </section>
+
+    <section class="panel" id="marketPanel" hidden>
+      <h2>Market</h2>
+      <p class="panel-note" id="marketSummary"></p>
+      <ul id="marketDemand" class="need-list"></ul>
+      <p class="panel-note" id="marketRuns"></p>
     </section>
 
     <section class="panel" id="slipPanel" hidden>
@@ -98,12 +111,7 @@
     <section class="panel">
       <h2>Need</h2>
       <ul id="needList" class="need-list"></ul>
-      <p id="gkNote" class="panel-note gk-note" hidden>
-        The consensus rankings contain no goalkeepers, so nothing here is ranked for GK.
-        Candidates below are listed by club only — the call is yours. Sleeper's player
-        list spans world football, so clubs are inferred from the rankings; a keeper at
-        the one club with no ranked players won't appear until someone drafts from it.
-      </p>
+      <p id="gkNote" class="panel-note gk-note" hidden></p>
       <ul id="gkList" class="gk-list" hidden></ul>
     </section>
 

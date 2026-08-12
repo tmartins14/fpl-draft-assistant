@@ -83,26 +83,48 @@ export function renderRecommendations(result, { picksUntilMyTurn }) {
     $('shortlist').innerHTML = '';
     $('bestByPosition').innerHTML = '';
     $('slipPanel').hidden = true;
+    $('mustPanel').hidden = true;
     return;
   }
 
   const top = result.bestOverall;
   best.innerHTML = '';
   best.append(
-    div('bo-name', `${top.player.name}`),
-    div('bo-meta', `${top.player.pos} · ${top.player.team} · rank ${top.player.rank} · tier ${top.player.tier}`),
-    div('bo-meta', `${top.riskLabel} — ${top.variance.label}`),
+    div('bo-name', `${markGlyph(top.mark)}${top.player.name}`),
+    div('bo-meta', top.player.rank
+      ? `${top.player.pos} · ${top.player.team} · rank ${top.player.rank} · tier ${top.player.tier}`
+      : `${top.player.pos} · ${top.player.team} · unranked`),
+    div('bo-meta', (top.reasons ?? []).join(' · ')),
   );
+  if (result.forcedGoalkeeper) {
+    best.append(div('bo-meta forced', 'Final pick — only goalkeepers shown, a legal XI needs one.'));
+  }
+
+  // 🔒 players whose window has opened get their own pinned section above everything.
+  const mustPanel = $('mustPanel');
+  const mustList = $('mustDraft');
+  mustPanel.hidden = !result.mustDraft?.length;
+  mustList.innerHTML = '';
+  for (const c of result.mustDraft ?? []) {
+    const li = document.createElement('li');
+    li.append(
+      span('', `🔒 ${c.player.name} (${c.player.pos})`),
+      span('slip-why', `${c.mustWindow?.reason ?? ''} · ${Math.round(c.survival * 100)}% survives`),
+    );
+    mustList.appendChild(li);
+  }
 
   const list = $('shortlist');
   list.innerHTML = '';
   for (const c of result.shortlist.slice(0, 15)) {
     const li = document.createElement('li');
-    li.append(
+    const head = div('sl-head', '');
+    head.append(
       span('sl-pos', c.player.pos),
-      span('sl-name', `${c.starred ? '★ ' : ''}${c.player.name}`),
+      span('sl-name', `${markGlyph(c.mark)}${c.player.name}`),
       riskBadge(c),
     );
+    li.append(head, span('sl-why', (c.reasons ?? []).join(' · ')));
     list.appendChild(li);
   }
 
@@ -126,7 +148,7 @@ export function renderRecommendations(result, { picksUntilMyTurn }) {
   for (const c of slip) {
     const li = document.createElement('li');
     li.append(
-      span('', `${c.player.name} (${c.player.pos})`),
+      span('', `${markGlyph(c.mark)}${c.player.name} (${c.player.pos})`),
       span('slip-why', `${c.riskLabel} · ${c.variance.label}`),
     );
     slipList.appendChild(li);
@@ -137,6 +159,48 @@ export function renderRecommendations(result, { picksUntilMyTurn }) {
     // showing everyone as safe.
     best.append(div('bo-meta muted', `Survival risk unavailable — ${top.riskLabel}.`));
   }
+}
+
+function markGlyph(mark) {
+  const found = MARK_GLYPHS.find(([name]) => name === mark);
+  return found ? `${found[1]} ` : '';
+}
+
+/**
+ * The opponent model, shown rather than hidden — the recommendations lean on it, so it
+ * has to be checkable against the pick feed at a glance.
+ */
+export function renderMarket(market, demand, { teamsAhead }) {
+  const panel = $('marketPanel');
+  panel.hidden = !market?.live;
+  if (!market?.live) return;
+
+  $('marketSummary').textContent = teamsAhead === 0
+    ? 'You are on the clock.'
+    : `${teamsAhead} pick${teamsAhead === 1 ? '' : 's'} before your turn.`;
+
+  const wants = $('marketDemand');
+  wants.innerHTML = '';
+  for (const { pos, share } of demand) {
+    const li = document.createElement('li');
+    const bar = div('need-bar', '');
+    const fill = document.createElement('span');
+    fill.style.width = `${Math.round(share * 100)}%`;
+    bar.appendChild(fill);
+    li.append(span('need-pos', pos), bar, span('need-val', `${Math.round(share * 100)}%`));
+    li.title = `Chance an average pick before your turn goes on a ${pos}`;
+    wants.appendChild(li);
+  }
+
+  const runs = $('marketRuns');
+  runs.innerHTML = '';
+  const rates = Object.entries(market.runRates).sort((a, b) => b[1] - a[1]);
+  runs.textContent = market.sampleSize === 0
+    ? 'No picks yet.'
+    : `Last ${market.sampleSize} picks: ${rates
+      .filter(([, v]) => v > 0)
+      .map(([pos, v]) => `${pos} ${Math.round(v * 100)}%`)
+      .join(' · ')}`;
 }
 
 function riskBadge(c) {
@@ -216,8 +280,8 @@ function playerRow(player, { draftedPlayerIds, pickByPlayerId, marks, myRosterId
   row.className = 'row';
   if (drafted) row.classList.add('drafted');
   if (pick && myRosterId != null && pick.rosterId === myRosterId) row.classList.add('mine');
-  if (marks.starred.has(player.playerId)) row.classList.add('starred');
-  if (marks.flagged.has(player.playerId)) row.classList.add('flagged');
+  const mark = marks.get(player.playerId);
+  if (mark) row.classList.add(`mark-${mark}`);
 
   row.append(
     span('r-rank', player.rank ? String(player.rank) : '—'),
@@ -235,18 +299,27 @@ function playerRow(player, { draftedPlayerIds, pickByPlayerId, marks, myRosterId
   return row;
 }
 
+/** One scale, strongest to weakest: lock in → lean toward → lean away → never. */
+export const MARK_GLYPHS = [
+  ['must', '🔒', 'Must draft'],
+  ['star', '★', 'Lean toward'],
+  ['flag', '⚑', 'Lean away'],
+  ['never', '🚫', 'Do not draft'],
+];
+
 function markButtons(player, marks) {
   const wrap = document.createElement('div');
   wrap.className = 'marks';
+  const current = marks.get(player.playerId);
 
-  for (const [mark, glyph] of [['star', '★'], ['flag', '⚑']]) {
+  for (const [mark, glyph, title] of MARK_GLYPHS) {
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.mark = mark;
     button.dataset.playerId = player.playerId;
     button.textContent = glyph;
-    const set = mark === 'star' ? marks.starred : marks.flagged;
-    if (set.has(player.playerId)) button.classList.add('on');
+    button.title = title;
+    if (current === mark) button.classList.add('on');
     wrap.appendChild(button);
   }
   return wrap;
@@ -254,7 +327,7 @@ function markButtons(player, marks) {
 
 /* ---------- roster ---------- */
 
-export function renderRoster({ needs, slots, bench, benchCount, benchRemaining }, { rosterLoaded }) {
+export function renderRoster({ needs, slots, bench, benchCount, benchRemaining, benchOverflow, gkDeferred }, { rosterLoaded }) {
   const summary = $('rosterSummary');
   if (!rosterLoaded) {
     summary.textContent = 'Connect to load.';
@@ -271,15 +344,19 @@ export function renderRoster({ needs, slots, bench, benchCount, benchRemaining }
   for (const slot of slots) {
     const li = document.createElement('li');
     if (!slot.filledBy) li.classList.add('empty');
+    const openLabel = slot.slot === 'GK' && gkDeferred ? 'reserved for last pick' : 'open';
     li.append(
       span('sl-slot', slot.slot.replace('_FLEX', ' flex')),
-      span('sl-fill', slot.filledBy ? slot.filledBy.name : 'open'),
+      span('sl-fill', slot.filledBy ? slot.filledBy.name : openLabel),
     );
     slotList.appendChild(li);
   }
 
+  const benchTail = benchOverflow
+    ? `<strong class="over">${benchOverflow} over capacity</strong> — a starting slot went unfilled`
+    : `${benchRemaining} of ${benchCount} free`;
   $('benchList').innerHTML = bench.length
-    ? `Bench: <strong>${bench.map((p) => p.name).join(', ')}</strong> (${benchRemaining} of ${benchCount} free)`
+    ? `Bench: <strong>${bench.map((p) => p.name).join(', ')}</strong> (${benchTail})`
     : `Bench: <strong>${benchRemaining} of ${benchCount} free</strong>`;
 
   const needList = $('needList');
@@ -296,17 +373,26 @@ export function renderRoster({ needs, slots, bench, benchCount, benchRemaining }
       bar,
       span('need-val', `${need.filled}/${need.required}`),
     );
-    li.title = `dedicated open ${need.dedicatedRemaining}, flex share ${need.flexRemaining}, urgency ${need.score}`;
+    if (need.deferred) li.classList.add('deferred');
+    li.title = need.deferred
+      ? 'Held at zero until your last pick — see the GK note below'
+      : `dedicated open ${need.dedicatedRemaining}, flex share ${need.flexRemaining}, urgency ${need.score}`;
     needList.appendChild(li);
   }
 }
 
-export function renderGoalkeepers(options, { needed }) {
+export function renderGoalkeepers(options, { needed, deferred, forced }) {
   const note = $('gkNote');
   const list = $('gkList');
   note.hidden = !needed;
   list.hidden = !needed;
   if (!needed) return;
+
+  note.textContent = forced
+    ? 'Final pick — you still need a keeper for a legal XI. Take one of these.'
+    : deferred
+      ? 'Reserved for your last pick. 122 keepers are available and the league takes at most 8, so waiting costs nothing — GK is kept out of the need maths until then.'
+      : 'The consensus rankings contain no goalkeepers, so nothing here is ranked. Listed by Sleeper popularity — the call is yours.';
 
   list.innerHTML = '';
   for (const gk of options) {

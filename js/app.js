@@ -15,10 +15,12 @@ import {
   getPlayers, getUser,
 } from './sleeper.js';
 import { computeDraftState, findMySlot, indexPicks } from './draftState.js';
+import { buildMarket, demandAhead } from './market.js';
 import { parseRankings } from './rankings.js';
 import { computeNeeds, needScoreByPosition } from './roster.js';
 import {
-  depletedPositions, goalkeeperOptions, leagueClubs, recommend, unrankedFallback,
+  depletedPositions, forceGoalkeeperPick, goalkeeperOptions, leagueClubs, recommend,
+  unrankedFallback,
 } from './recommend.js';
 import * as ui from './ui.js';
 import { startReplay, isReplayMode } from '../tools/replay.mjs';
@@ -36,7 +38,9 @@ const state = {
   mySlot: null,
   teamNameByRosterId: new Map(),
   teamNameBySlot: new Map(),
-  marks: { starred: new Set(), flagged: new Set() },
+  // playerId -> 'must' | 'star' | 'flag' | 'never'. One map rather than a set per mark,
+  // so the four are mutually exclusive by construction.
+  marks: new Map(),
   filters: { pos: 'ALL', query: '', hideDrafted: false, groupByRound: false },
   banners: [],
   lastSyncedAt: null,
@@ -53,9 +57,12 @@ function loadStored() {
     const connection = JSON.parse(localStorage.getItem(STORAGE_KEYS.connection) || 'null');
     if (connection) Object.assign(state.connection, connection);
     const marks = JSON.parse(localStorage.getItem(STORAGE_KEYS.marks) || 'null');
-    if (marks) {
-      state.marks.starred = new Set(marks.starred ?? []);
-      state.marks.flagged = new Set(marks.flagged ?? []);
+    if (marks?.byPlayer) {
+      state.marks = new Map(Object.entries(marks.byPlayer));
+    } else if (marks) {
+      // Migrate the v1 shape ({starred: [], flagged: []}) so existing marks survive.
+      for (const playerId of marks.starred ?? []) state.marks.set(playerId, 'star');
+      for (const playerId of marks.flagged ?? []) state.marks.set(playerId, 'flag');
     }
   } catch (error) {
     console.warn('ignoring unreadable localStorage', error);
@@ -68,8 +75,7 @@ function saveConnection() {
 
 function saveMarks() {
   localStorage.setItem(STORAGE_KEYS.marks, JSON.stringify({
-    starred: [...state.marks.starred],
-    flagged: [...state.marks.flagged],
+    byPlayer: Object.fromEntries(state.marks),
   }));
 }
 
@@ -324,19 +330,31 @@ function render() {
   const needScores = needScoreByPosition(needs.needs);
 
   const available = state.ranked.filter((p) => p.playerId && !draftedPlayerIds.has(p.playerId));
+  const clubs = leagueClubs(state.ranked, allPicks);
+
+  const market = buildMarket({
+    draftState,
+    picks: allPicks,
+    byRosterId,
+    draft: state.draft,
+    rosterPositions: state.league?.roster_positions ?? [],
+  });
 
   const result = recommend({
     available,
     needScores,
     picksUntilMyTurn: draftState.picksUntilMyTurn,
-    starred: state.marks.starred,
-    flagged: state.marks.flagged,
+    marks: state.marks,
+    market,
+    teams: draftState.teams,
+    currentRound: draftState.currentRound,
     unknownReason: draftState.mySlot == null
       ? 'draft order not published'
       : 'no picks left — your roster is full',
   });
 
-  const clubs = leagueClubs(state.ranked, allPicks);
+  const goalkeepers = goalkeeperOptions({ playersById: state.players, draftedPlayerIds, clubs });
+  if (needs.goalkeeperForced) forceGoalkeeperPick(result, goalkeepers, state.marks);
 
   // GK is always depleted (never ranked at all), so exclude it here — it has its own
   // dedicated panel rather than being mixed into the board.
@@ -351,8 +369,6 @@ function render() {
     })
     : [];
 
-  const gkNeeded = (needScores.GK ?? 0) > 0;
-
   ui.renderClock(draftState, state.teamNameBySlot);
   ui.renderRecommendations(result, { picksUntilMyTurn: draftState.picksUntilMyTurn });
   ui.renderBoard({
@@ -365,11 +381,13 @@ function render() {
     myRosterId: state.myRosterId,
     unranked,
   });
+  ui.renderMarket(market, demandAhead(market), { teamsAhead: market.upcoming.length });
   ui.renderRoster(needs, { rosterLoaded: state.myRosterId != null });
-  ui.renderGoalkeepers(
-    gkNeeded ? goalkeeperOptions({ playersById: state.players, draftedPlayerIds, clubs }) : [],
-    { needed: gkNeeded },
-  );
+  ui.renderGoalkeepers(goalkeepers, {
+    needed: !needs.goalkeeperFilled,
+    deferred: needs.gkDeferred,
+    forced: needs.goalkeeperForced,
+  });
   ui.renderPickLog(allPicks, {
     myRosterId: state.myRosterId,
     teamNameByRosterId: state.teamNameByRosterId,
@@ -496,16 +514,15 @@ function bindEvents() {
     render();
   });
 
-  // Star and flag are mutually exclusive: marking one clears the other.
+  // The four marks are one scale, so setting any of them replaces whatever was there;
+  // clicking the active one clears it.
   document.getElementById('board').addEventListener('click', (event) => {
     const button = event.target.closest('button[data-mark]');
     if (!button) return;
     const { mark, playerId } = button.dataset;
-    const own = mark === 'star' ? state.marks.starred : state.marks.flagged;
-    const other = mark === 'star' ? state.marks.flagged : state.marks.starred;
 
-    if (own.has(playerId)) own.delete(playerId);
-    else { own.add(playerId); other.delete(playerId); }
+    if (state.marks.get(playerId) === mark) state.marks.delete(playerId);
+    else state.marks.set(playerId, mark);
 
     saveMarks();
     render();
