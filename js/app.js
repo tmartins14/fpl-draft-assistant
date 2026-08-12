@@ -7,7 +7,8 @@
  */
 
 import {
-  PATHS, POLL_BACKOFF_MAX_MS, POLL_INTERVAL_MS, SPORT, STORAGE_KEYS,
+  CONNECT_ATTEMPTS, CONNECT_RETRY_MS, PATHS, POLL_BACKOFF_MAX_MS, POLL_INTERVAL_MS, SPORT,
+  STORAGE_KEYS,
 } from './config.js';
 import {
   getDraft, getDraftPicks, getLeague, getLeagueDrafts, getLeagueRosters, getLeagueUsers,
@@ -124,6 +125,30 @@ async function loadStaticData() {
 }
 
 /* ---------- connect ---------- */
+
+/**
+ * Connect, retrying transient failures rather than surfacing the first one.
+ *
+ * Only network-layer failures are retried — a 404 on the league id will fail the same
+ * way four times, so it's reported immediately.
+ */
+async function connectWithRetry() {
+  for (let attempt = 1; attempt <= CONNECT_ATTEMPTS; attempt += 1) {
+    try {
+      await connect();
+      return;
+    } catch (error) {
+      const retryable = error.message.startsWith('Could not reach Sleeper');
+      if (!retryable || attempt === CONNECT_ATTEMPTS) throw error;
+
+      ui.renderSync({
+        status: 'idle',
+        text: `connect failed, retrying (${attempt}/${CONNECT_ATTEMPTS - 1})…`,
+      });
+      await new Promise((resolve) => { setTimeout(resolve, CONNECT_RETRY_MS * attempt); });
+    }
+  }
+}
 
 async function connect() {
   clearBanners();
@@ -385,6 +410,23 @@ function addBanner(kind, text) {
   ui.renderBanners(state.banners);
 }
 
+/**
+ * Report a connect failure that survived its retries, and offer a one-click retry —
+ * mid-draft nobody wants to hunt through Settings to press Connect again.
+ */
+function reportConnectFailure(error) {
+  ui.renderSync({ status: 'error', text: 'not connected' });
+  addBanner('error', `Connect failed after ${CONNECT_ATTEMPTS} attempts: ${error.message}`);
+  ui.showRetryButton(async () => {
+    try {
+      await connectWithRetry();
+    } catch (retryError) {
+      reportConnectFailure(retryError);
+    }
+  });
+  document.getElementById('settings').classList.add('open');
+}
+
 function clearBanners() {
   state.banners = [];
   ui.renderBanners([]);
@@ -408,10 +450,9 @@ function bindEvents() {
     };
     document.getElementById('settings').classList.remove('open');
     try {
-      await connect();
+      await connectWithRetry();
     } catch (error) {
-      ui.renderSync({ status: 'error', text: error.message });
-      addBanner('error', `Connect failed: ${error.message}`);
+      reportConnectFailure(error);
     }
   });
 
@@ -514,11 +555,9 @@ async function main() {
 
   if (state.connection.leagueId && state.connection.username) {
     try {
-      await connect();
+      await connectWithRetry();
     } catch (error) {
-      ui.renderSync({ status: 'error', text: error.message });
-      addBanner('error', `Connect failed: ${error.message}`);
-      document.getElementById('settings').classList.add('open');
+      reportConnectFailure(error);
     }
   } else {
     ui.renderSync({ status: 'idle', text: 'not connected' });

@@ -57,6 +57,23 @@ export function renderBanners(banners) {
   }
 }
 
+/** Appends a retry control to the last banner. Cleared by the next renderBanners. */
+export function showRetryButton(onRetry) {
+  const last = $('banners').lastElementChild;
+  if (!last) return;
+
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'banner-retry';
+  button.textContent = 'Retry';
+  button.addEventListener('click', () => {
+    button.disabled = true;
+    button.textContent = 'Retrying…';
+    onRetry();
+  });
+  last.appendChild(button);
+}
+
 /* ---------- recommendations ---------- */
 
 export function renderRecommendations(result, { picksUntilMyTurn }) {

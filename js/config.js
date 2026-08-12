@@ -10,6 +10,15 @@ export const API_BASE = 'https://api.sleeper.app/v1';
 export const POLL_INTERVAL_MS = 6000;
 export const POLL_BACKOFF_MAX_MS = 60000;
 
+/**
+ * Connect retries before giving up and showing an error.
+ *
+ * A single transient failure on draft day should not require noticing a banner and
+ * clicking Connect again — the whole point is that it looks after itself.
+ */
+export const CONNECT_ATTEMPTS = 4;
+export const CONNECT_RETRY_MS = 1500;
+
 export const PATHS = {
   rankingsCsv: 'data/Top 150 Consensus Ranks.csv',
   playerMap: 'data/player-map.json',
