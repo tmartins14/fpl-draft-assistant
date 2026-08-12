@@ -51,8 +51,17 @@ export const RISK_MEDIUM_FACTOR = 2.0;
 /** Weight applied to a position's need when ranking the shortlist. */
 export const NEED_WEIGHT = 0.45;
 
-/** Below this many ranked players left, the board falls back to the full Sleeper pool. */
-export const ENDGAME_RANKED_THRESHOLD = 12;
+/**
+ * Below this many ranked players left *at a position I still need*, the board offers
+ * unranked Sleeper players at that position.
+ *
+ * Deliberately per-position rather than pool-wide: 150 ranked players against 136 total
+ * picks means at least 14 always survive, so a whole-pool exhaustion trigger could
+ * never fire. Running out at one position is the case that actually happens — GK is
+ * out of stock from pick one, and a run on forwards can empty that position long
+ * before the board as a whole thins.
+ */
+export const ENDGAME_POSITION_THRESHOLD = 3;
 
 /**
  * CSV team abbreviations that differ from Sleeper's. Used only as a matching

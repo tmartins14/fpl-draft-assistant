@@ -104,10 +104,36 @@ wins for display, and team is only ever a tiebreaker when names collide.
    unfilled need and says plainly that it has no data — no invented ranks. Sleeper's 218 GKs can be
    listed unranked as a convenience.
 
-2. **The ranked pool is smaller than the draft.** 17 rounds × 8 teams = **136 picks** against 150
-   ranked players, ~8 of which go to GKs outside the CSV. The board runs dry near round 16, so the
-   app falls back to the full 1817-player pool, clearly labelled unranked, rather than showing an
-   empty list.
+2. **The ranked pool never runs dry as a whole — but it does run dry per position.** 17 rounds ×
+   8 teams = **136 picks** against 150 ranked players, so at least 14 always survive, and every
+   pick spent on an unranked player (a keeper, a differential) leaves *more* ranked players
+   standing, not fewer. A pool-wide "endgame" trigger is therefore unreachable and was removed.
+
+   What does happen is positional exhaustion: GK is out of stock from pick one, and a run on
+   forwards can empty that position while the board still looks full. So the fallback fires
+   per-position (`ENDGAME_POSITION_THRESHOLD`), offering unranked Sleeper players only at the
+   positions actually needed and empty.
+
+## Two more things found while building
+
+**The player dictionary is not EPL-only.** It spans **135 clubs worldwide** — Real Madrid, PSG,
+Flamengo, MLS sides — and *every* record carries `competitions: ["epl", …]`, so that field can't be
+filtered on. Squad size doesn't help either: the biggest squads include Luton, Leicester and
+Sheffield United. Nothing in the data marks a club as currently in the Premier League.
+
+League membership is therefore inferred from the clubs represented in the consensus rankings (19 of
+20), widened by any club that appears in a real pick. Without this filter the goalkeeper panel
+suggests AEK Athens keepers.
+
+For ordering unranked players there is **`search_rank`** (populated for 1041 of 1817): it puts
+Haaland at 1 and Palmer at 2, and orders keepers Onana → Pickford → Alisson → Raya. It correlates
+only weakly with the consensus rank (r = 0.23) since it measures popularity, not fantasy value —
+fine for a list that is explicitly unranked, and far better than alphabetical.
+
+**Chrome throttles hidden tabs.** Measured directly: an empty `setTimeout(…, 1)` chain runs at
+~895 ms per tick when `document.hidden` is true, so a backgrounded draft tab polls roughly once a
+minute instead of every 6 s. The app now re-polls immediately on `visibilitychange`, but the
+practical advice is to keep the tab visible during the draft.
 
 ## Still unverified
 

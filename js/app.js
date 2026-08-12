@@ -1,0 +1,509 @@
+/**
+ * Wiring: connect, poll, recompute, render.
+ *
+ * One mutable `state` object holds everything derived from the network; every poll
+ * refreshes it and calls render(). No partial DOM updates — the board is small enough
+ * that a full re-render per poll is cheaper than tracking diffs.
+ */
+
+import {
+  PATHS, POLL_BACKOFF_MAX_MS, POLL_INTERVAL_MS, SPORT, STORAGE_KEYS,
+} from './config.js';
+import {
+  getDraft, getDraftPicks, getLeague, getLeagueDrafts, getLeagueRosters, getLeagueUsers,
+  getPlayers, getUser,
+} from './sleeper.js';
+import { computeDraftState, findMySlot, indexPicks } from './draftState.js';
+import { parseRankings } from './rankings.js';
+import { computeNeeds, needScoreByPosition } from './roster.js';
+import {
+  depletedPositions, goalkeeperOptions, leagueClubs, recommend, unrankedFallback,
+} from './recommend.js';
+import * as ui from './ui.js';
+import { startReplay, isReplayMode } from '../tools/replay.mjs';
+
+const state = {
+  connection: { leagueId: '', draftId: '', username: '', pollSeconds: POLL_INTERVAL_MS / 1000 },
+  league: null,
+  draft: null,
+  picks: [],
+  players: {},
+  ranked: [],
+  rankedByPlayerId: new Map(),
+  userId: null,
+  myRosterId: null,
+  mySlot: null,
+  teamNameByRosterId: new Map(),
+  teamNameBySlot: new Map(),
+  marks: { starred: new Set(), flagged: new Set() },
+  filters: { pos: 'ALL', query: '', hideDrafted: false, groupByRound: false },
+  banners: [],
+  lastSyncedAt: null,
+  polling: false,
+  pollTimer: null,
+  backoffMs: 0,
+  nextPollAt: null,
+};
+
+/* ---------- persistence ---------- */
+
+function loadStored() {
+  try {
+    const connection = JSON.parse(localStorage.getItem(STORAGE_KEYS.connection) || 'null');
+    if (connection) Object.assign(state.connection, connection);
+    const marks = JSON.parse(localStorage.getItem(STORAGE_KEYS.marks) || 'null');
+    if (marks) {
+      state.marks.starred = new Set(marks.starred ?? []);
+      state.marks.flagged = new Set(marks.flagged ?? []);
+    }
+  } catch (error) {
+    console.warn('ignoring unreadable localStorage', error);
+  }
+}
+
+function saveConnection() {
+  localStorage.setItem(STORAGE_KEYS.connection, JSON.stringify(state.connection));
+}
+
+function saveMarks() {
+  localStorage.setItem(STORAGE_KEYS.marks, JSON.stringify({
+    starred: [...state.marks.starred],
+    flagged: [...state.marks.flagged],
+  }));
+}
+
+/* ---------- static data ---------- */
+
+async function loadStaticData() {
+  const [csvText, mapJson] = await Promise.all([
+    fetch(PATHS.rankingsCsv).then((r) => r.text()),
+    fetch(PATHS.playerMap).then((r) => (r.ok ? r.json() : null)),
+  ]);
+
+  const ranked = parseRankings(csvText);
+  state.players = await getPlayers(PATHS.playersSnapshot, SPORT);
+
+  if (!mapJson) {
+    addBanner('error', 'data/player-map.json is missing — run `node tools/buildPlayerMap.mjs`. Live picks cannot be matched to rankings.');
+    state.ranked = ranked.map((p) => ({ ...p, playerId: null }));
+    return;
+  }
+
+  // Join the CSV pool onto Sleeper identity. Sleeper's team and position win: they
+  // reflect transfers the rankings predate, and they're what the draft enforces.
+  const byRank = mapJson.byRank ?? {};
+  state.ranked = ranked.map((player) => {
+    const entry = byRank[player.rank];
+    return {
+      ...player,
+      playerId: entry?.playerId ?? null,
+      name: entry?.sleeperName || player.name,
+      team: entry?.team || player.team,
+      pos: entry?.pos || player.pos,
+    };
+  });
+
+  state.rankedByPlayerId = new Map(
+    state.ranked.filter((p) => p.playerId).map((p) => [p.playerId, p]),
+  );
+
+  const unmapped = state.ranked.filter((p) => !p.playerId);
+  if (unmapped.length) {
+    addBanner('warn', `${unmapped.length} ranked players have no Sleeper id — they will never show as drafted. Re-run tools/buildPlayerMap.mjs.`);
+  }
+}
+
+/* ---------- connect ---------- */
+
+async function connect() {
+  clearBanners();
+  const { leagueId, username } = state.connection;
+
+  ui.renderSync({ status: 'idle', text: 'connecting…' });
+
+  state.league = await getLeague(leagueId);
+  ui.renderLeagueName(`${state.league.name} · ${state.league.sport}`);
+
+  if (state.league.sport !== SPORT) {
+    addBanner('warn', `League sport is "${state.league.sport}", expected "${SPORT}". Player data may not match.`);
+  }
+
+  if (!state.connection.draftId) {
+    const drafts = await getLeagueDrafts(leagueId);
+    state.connection.draftId = state.league.draft_id ?? drafts[0]?.draft_id ?? '';
+    if (!state.connection.draftId) throw new Error('No draft found for this league');
+  }
+
+  const [draft, users, rosters, user] = await Promise.all([
+    getDraft(state.connection.draftId),
+    getLeagueUsers(leagueId),
+    getLeagueRosters(leagueId),
+    getUser(username),
+  ]);
+
+  state.draft = draft;
+  state.userId = user?.user_id ?? null;
+  if (!state.userId) addBanner('warn', `Username "${username}" not found — roster and need tracking are off.`);
+
+  const displayNameByUserId = new Map(
+    users.map((u) => [u.user_id, u.metadata?.team_name || u.display_name || u.user_id]),
+  );
+
+  state.teamNameByRosterId = new Map();
+  for (const roster of rosters) {
+    const name = roster.owner_id ? displayNameByUserId.get(roster.owner_id) : null;
+    state.teamNameByRosterId.set(roster.roster_id, name ?? `Team ${roster.roster_id} (empty)`);
+    if (state.userId && roster.owner_id === state.userId) state.myRosterId = roster.roster_id;
+  }
+
+  if (state.userId && state.myRosterId == null) {
+    addBanner('warn', 'You do not own a roster in this league — need tracking is off.');
+  }
+
+  refreshSlotMapping();
+  saveConnection();
+  startPolling();
+}
+
+/**
+ * Draft order can arrive after connect, so this is re-run on every poll rather than
+ * cached — pre-draft `draft_order` is null and `slot_to_roster_id` is a placeholder.
+ */
+function refreshSlotMapping() {
+  state.mySlot = findMySlot(state.draft, state.userId, state.myRosterId);
+
+  state.teamNameBySlot = new Map();
+  const slotToRoster = state.draft?.slot_to_roster_id ?? {};
+  if (state.draft?.draft_order) {
+    for (const [slot, rosterId] of Object.entries(slotToRoster)) {
+      state.teamNameBySlot.set(Number(slot), state.teamNameByRosterId.get(Number(rosterId)) ?? `slot ${slot}`);
+    }
+  }
+}
+
+/* ---------- polling ---------- */
+
+function startPolling() {
+  stopPolling();
+  state.polling = true;
+  state.backoffMs = 0;
+  poll();
+}
+
+function stopPolling() {
+  state.polling = false;
+  if (state.pollTimer) clearTimeout(state.pollTimer);
+  state.pollTimer = null;
+}
+
+async function poll() {
+  if (!state.polling) return;
+
+  try {
+    // Draft status can change under us (pre_draft -> drafting): re-read it so the
+    // draft order and slot mapping appear as soon as they exist.
+    if (!state.draft || state.draft.status !== 'complete') {
+      state.draft = await getDraft(state.connection.draftId);
+      refreshSlotMapping();
+    }
+
+    const { picks, notModified } = await getDraftPicks(state.connection.draftId);
+    if (!notModified && picks) state.picks = picks;
+
+    state.lastSyncedAt = Date.now();
+    state.backoffMs = 0;
+    render();
+
+    if (state.draft.status === 'complete') {
+      stopPolling();
+      ui.renderSync({ status: 'idle', text: 'draft complete — polling stopped' });
+      return;
+    }
+  } catch (error) {
+    // Back off, but keep the loop alive and say so — a silently dead poller during a
+    // draft is worse than a noisy one.
+    state.backoffMs = Math.min(
+      state.backoffMs ? state.backoffMs * 2 : state.connection.pollSeconds * 1000,
+      POLL_BACKOFF_MAX_MS,
+    );
+    ui.renderSync({ status: 'error', text: `${error.message} — retrying in ${Math.round(state.backoffMs / 1000)}s` });
+  }
+
+  const delay = state.backoffMs || state.connection.pollSeconds * 1000;
+  state.nextPollAt = Date.now() + delay;
+  state.pollTimer = setTimeout(poll, delay);
+}
+
+/** Ticks the "next poll in Xs" text without re-rendering the board. */
+function tickSyncLabel() {
+  if (!state.polling || state.backoffMs) return;
+  if (!state.lastSyncedAt) return;
+
+  const ago = Math.round((Date.now() - state.lastSyncedAt) / 1000);
+  const next = state.nextPollAt ? Math.max(0, Math.ceil((state.nextPollAt - Date.now()) / 1000)) : 0;
+  ui.renderSync({ status: 'live', text: `synced ${ago}s ago · next in ${next}s` });
+}
+
+/* ---------- render ---------- */
+
+function render() {
+  const draftState = computeDraftState({
+    draft: state.draft,
+    picks: state.picks,
+    mySlot: state.mySlot,
+  });
+
+  const { draftedPlayerIds, byRosterId, unresolved } = indexPicks({
+    picks: state.picks,
+    playersById: state.players,
+    rankedByPlayerId: state.rankedByPlayerId,
+  });
+
+  const pickByPlayerId = new Map();
+  const allPicks = [];
+  for (const [rosterId, entries] of byRosterId) {
+    for (const entry of entries) {
+      const withTeam = { ...entry, teamName: state.teamNameByRosterId.get(rosterId) };
+      pickByPlayerId.set(entry.playerId, withTeam);
+      allPicks.push(withTeam);
+    }
+  }
+  allPicks.sort((a, b) => a.pickNo - b.pickNo);
+
+  const myRoster = (byRosterId.get(state.myRosterId) ?? []).map((p) => ({
+    name: p.name,
+    position: p.position,
+    playerId: p.playerId,
+  }));
+
+  const picksRemaining = state.mySlot
+    ? draftState.myUpcomingPicks.length
+    : Math.max(0, (state.draft?.settings?.rounds ?? 0) - myRoster.length);
+
+  const needs = computeNeeds({
+    roster: myRoster,
+    rosterPositions: state.league?.roster_positions ?? [],
+    picksRemaining,
+  });
+  const needScores = needScoreByPosition(needs.needs);
+
+  const available = state.ranked.filter((p) => p.playerId && !draftedPlayerIds.has(p.playerId));
+
+  const result = recommend({
+    available,
+    needScores,
+    picksUntilMyTurn: draftState.picksUntilMyTurn,
+    starred: state.marks.starred,
+    flagged: state.marks.flagged,
+    unknownReason: draftState.mySlot == null
+      ? 'draft order not published'
+      : 'no picks left — your roster is full',
+  });
+
+  const clubs = leagueClubs(state.ranked, allPicks);
+
+  // GK is always depleted (never ranked at all), so exclude it here — it has its own
+  // dedicated panel rather than being mixed into the board.
+  const depleted = depletedPositions(available, needScores).filter((pos) => pos !== 'GK');
+  const unranked = depleted.length
+    ? unrankedFallback({
+      playersById: state.players,
+      draftedPlayerIds,
+      rankedPlayerIds: new Set(state.rankedByPlayerId.keys()),
+      positions: depleted,
+      clubs,
+    })
+    : [];
+
+  const gkNeeded = (needScores.GK ?? 0) > 0;
+
+  ui.renderClock(draftState, state.teamNameBySlot);
+  ui.renderRecommendations(result, { picksUntilMyTurn: draftState.picksUntilMyTurn });
+  ui.renderBoard({
+    players: state.ranked,
+    draftedPlayerIds,
+    pickByPlayerId,
+    marks: state.marks,
+    filters: state.filters,
+    teams: draftState.teams,
+    myRosterId: state.myRosterId,
+    unranked,
+  });
+  ui.renderRoster(needs, { rosterLoaded: state.myRosterId != null });
+  ui.renderGoalkeepers(
+    gkNeeded ? goalkeeperOptions({ playersById: state.players, draftedPlayerIds, clubs }) : [],
+    { needed: gkNeeded },
+  );
+  ui.renderPickLog(allPicks, {
+    myRosterId: state.myRosterId,
+    teamNameByRosterId: state.teamNameByRosterId,
+  });
+
+  updateStatusBanners(draftState, unresolved);
+}
+
+function updateStatusBanners(draftState, unresolved) {
+  const persistent = state.banners.filter((b) => b.sticky);
+  const banners = [...persistent];
+
+  if (draftState.status === 'pre_draft') {
+    banners.push({
+      kind: 'info',
+      text: state.mySlot == null
+        ? 'Draft has not started and the draft order is not published yet — survival risk and picks-until-my-turn stay unavailable until it is.'
+        : 'Draft has not started yet.',
+    });
+  }
+  if (draftState.isComplete) {
+    banners.push({ kind: 'info', text: 'Draft complete.' });
+  }
+  if (unresolved.length) {
+    // Spec 5.3: never drop a pick silently — an unmatched pick means a drafted player
+    // still shows as available.
+    banners.push({
+      kind: 'error',
+      text: `${unresolved.length} pick(s) could not be matched to a player: ${unresolved.map((p) => p.player_id).join(', ')}. They are drafted but may still show as available.`,
+    });
+  }
+
+  ui.renderBanners(banners);
+}
+
+function addBanner(kind, text) {
+  state.banners.push({ kind, text, sticky: true });
+  ui.renderBanners(state.banners);
+}
+
+function clearBanners() {
+  state.banners = [];
+  ui.renderBanners([]);
+}
+
+/* ---------- events ---------- */
+
+function bindEvents() {
+  document.getElementById('settingsToggle').addEventListener('click', () => {
+    document.getElementById('settings').classList.toggle('open');
+  });
+
+  document.getElementById('connectForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const form = new FormData(event.target);
+    state.connection = {
+      leagueId: String(form.get('leagueId')).trim(),
+      draftId: String(form.get('draftId')).trim(),
+      username: String(form.get('username')).trim(),
+      pollSeconds: Math.max(2, Number(form.get('pollSeconds')) || 6),
+    };
+    document.getElementById('settings').classList.remove('open');
+    try {
+      await connect();
+    } catch (error) {
+      ui.renderSync({ status: 'error', text: error.message });
+      addBanner('error', `Connect failed: ${error.message}`);
+    }
+  });
+
+  document.getElementById('disconnectBtn').addEventListener('click', () => {
+    stopPolling();
+    ui.renderSync({ status: 'idle', text: 'polling stopped' });
+  });
+
+  // Chrome throttles timers in hidden tabs — a backgrounded draft tab polls roughly
+  // once a minute instead of every 6s, so the board can be badly stale on return.
+  // Measured: an empty setTimeout chain runs at ~895ms/tick while hidden.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || !state.polling) return;
+    if (state.pollTimer) clearTimeout(state.pollTimer);
+    ui.renderSync({ status: 'idle', text: 'tab refocused — resyncing…' });
+    poll();
+  });
+
+  document.getElementById('search').addEventListener('input', (event) => {
+    state.filters.query = event.target.value;
+    render();
+  });
+
+  document.getElementById('posFilters').addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-pos]');
+    if (!button) return;
+    state.filters.pos = button.dataset.pos;
+    for (const b of event.currentTarget.querySelectorAll('button')) {
+      b.classList.toggle('active', b === button);
+    }
+    render();
+  });
+
+  document.getElementById('hideDrafted').addEventListener('change', (event) => {
+    state.filters.hideDrafted = event.target.checked;
+    render();
+  });
+
+  document.getElementById('groupByRound').addEventListener('change', (event) => {
+    state.filters.groupByRound = event.target.checked;
+    render();
+  });
+
+  // Star and flag are mutually exclusive: marking one clears the other.
+  document.getElementById('board').addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-mark]');
+    if (!button) return;
+    const { mark, playerId } = button.dataset;
+    const own = mark === 'star' ? state.marks.starred : state.marks.flagged;
+    const other = mark === 'star' ? state.marks.flagged : state.marks.starred;
+
+    if (own.has(playerId)) own.delete(playerId);
+    else { own.add(playerId); other.delete(playerId); }
+
+    saveMarks();
+    render();
+  });
+}
+
+/* ---------- boot ---------- */
+
+async function main() {
+  loadStored();
+  bindEvents();
+
+  await loadStaticData();
+
+  // local-config.json is git-ignored; it only prefills the form so the IDs aren't
+  // committed to a repo whose context files are public.
+  if (!state.connection.leagueId) {
+    try {
+      const response = await fetch(PATHS.localConfig);
+      if (response.ok) Object.assign(state.connection, await response.json());
+    } catch {
+      // No local config — the form stays empty and waits for input.
+    }
+  }
+
+  document.getElementById('leagueId').value = state.connection.leagueId;
+  document.getElementById('draftId').value = state.connection.draftId;
+  document.getElementById('username').value = state.connection.username;
+  document.getElementById('pollSeconds').value = state.connection.pollSeconds;
+
+  render();
+  setInterval(tickSyncLabel, 1000);
+
+  if (isReplayMode()) {
+    startReplay(state, render, ui);
+    return;
+  }
+
+  if (state.connection.leagueId && state.connection.username) {
+    try {
+      await connect();
+    } catch (error) {
+      ui.renderSync({ status: 'error', text: error.message });
+      addBanner('error', `Connect failed: ${error.message}`);
+      document.getElementById('settings').classList.add('open');
+    }
+  } else {
+    ui.renderSync({ status: 'idle', text: 'not connected' });
+    document.getElementById('settings').classList.add('open');
+  }
+}
+
+main();

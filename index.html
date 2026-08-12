@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FPL Draft Assistant</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <strong>FPL Draft Assistant</strong>
+    <span id="leagueName" class="muted"></span>
+  </div>
+
+  <div class="clock">
+    <div class="clock-item">
+      <span class="clock-label">Pick</span>
+      <span id="currentPick" class="clock-value">—</span>
+    </div>
+    <div class="clock-item">
+      <span class="clock-label">On the clock</span>
+      <span id="onTheClock" class="clock-value">—</span>
+    </div>
+    <div class="clock-item highlight">
+      <span class="clock-label">Until my pick</span>
+      <span id="untilMyPick" class="clock-value">—</span>
+    </div>
+  </div>
+
+  <div class="sync">
+    <span id="syncDot" class="dot"></span>
+    <span id="syncText" class="muted">not connected</span>
+    <button id="settingsToggle" type="button" class="ghost">Settings</button>
+  </div>
+</header>
+
+<section id="settings" class="settings">
+  <form id="connectForm" class="settings-form">
+    <label>League ID<input id="leagueId" name="leagueId" required autocomplete="off"></label>
+    <label>Draft ID <span class="muted">(blank = derive)</span><input id="draftId" name="draftId" autocomplete="off"></label>
+    <label>Sleeper username<input id="username" name="username" required autocomplete="off"></label>
+    <label>Poll seconds<input id="pollSeconds" name="pollSeconds" type="number" min="2" max="60" value="6"></label>
+    <div class="settings-actions">
+      <button type="submit">Connect</button>
+      <button type="button" id="disconnectBtn" class="ghost">Stop polling</button>
+    </div>
+  </form>
+</section>
+
+<div id="banners" class="banners"></div>
+
+<main class="layout">
+
+  <aside class="col col-recs">
+    <section class="panel">
+      <h2>Recommended</h2>
+      <div id="bestOverall" class="best-overall"></div>
+      <ol id="shortlist" class="shortlist"></ol>
+    </section>
+
+    <section class="panel" id="slipPanel" hidden>
+      <h2>Don't let these slip</h2>
+      <p class="panel-note">Starred players unlikely to survive to your next pick.</p>
+      <ul id="dontLetSlip" class="slip-list"></ul>
+    </section>
+
+    <section class="panel">
+      <h2>Best by position</h2>
+      <ul id="bestByPosition" class="bypos-list"></ul>
+    </section>
+  </aside>
+
+  <section class="col col-board">
+    <div class="board-controls">
+      <input id="search" type="search" placeholder="Search players…" autocomplete="off">
+      <div class="filters" id="posFilters">
+        <button type="button" data-pos="ALL" class="active">All</button>
+        <button type="button" data-pos="D">D</button>
+        <button type="button" data-pos="M">M</button>
+        <button type="button" data-pos="F">F</button>
+      </div>
+      <label class="toggle"><input type="checkbox" id="hideDrafted"> Hide drafted</label>
+      <label class="toggle"><input type="checkbox" id="groupByRound"> Group by round</label>
+    </div>
+    <div id="board" class="board"></div>
+  </section>
+
+  <aside class="col col-roster">
+    <section class="panel">
+      <h2>My roster</h2>
+      <div id="rosterSummary" class="muted">Connect to load.</div>
+      <ul id="slotList" class="slot-list"></ul>
+      <div id="benchList" class="bench"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Need</h2>
+      <ul id="needList" class="need-list"></ul>
+      <p id="gkNote" class="panel-note gk-note" hidden>
+        The consensus rankings contain no goalkeepers, so nothing here is ranked for GK.
+        Candidates below are listed by club only — the call is yours. Sleeper's player
+        list spans world football, so clubs are inferred from the rankings; a keeper at
+        the one club with no ranked players won't appear until someone drafts from it.
+      </p>
+      <ul id="gkList" class="gk-list" hidden></ul>
+    </section>
+
+    <section class="panel">
+      <h2>Draft log</h2>
+      <ol id="pickLog" class="pick-log"></ol>
+    </section>
+  </aside>
+
+</main>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
