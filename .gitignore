@@ -1,0 +1,7 @@
+# Local league identifiers — never committed, never mirrored into claude-contexts (public)
+local-config.json
+
+# Cached Sleeper player snapshot (2.2 MB, regenerate with tools/buildPlayerMap.mjs)
+data/players-epl.json
+
+.DS_Store
