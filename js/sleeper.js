@@ -37,8 +37,18 @@ const etags = new Map();
  */
 async function get(path, options = {}) {
   const url = `${API_BASE}${path}`;
-  const response = await fetch(url);
 
+  let response;
+  try {
+    response = await fetch(url);
+  } catch (error) {
+    // fetch rejects with a bare "Failed to fetch" for every network-layer problem —
+    // offline, DNS, blocked by an extension, CORS. Say which call died and what to check.
+    throw new Error(`Could not reach Sleeper (${path}) — check your connection, VPN, or ad blocker`);
+  }
+
+  if (response.status === 404) throw new Error(`${path} → not found (404). Check the ID.`);
+  if (response.status === 429) throw new Error(`${path} → rate limited (429). Slow the poll interval.`);
   if (!response.ok) throw new Error(`${path} → HTTP ${response.status}`);
 
   const data = await response.json();

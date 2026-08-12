@@ -75,10 +75,20 @@ function saveMarks() {
 /* ---------- static data ---------- */
 
 async function loadStaticData() {
-  const [csvText, mapJson] = await Promise.all([
-    fetch(PATHS.rankingsCsv).then((r) => r.text()),
-    fetch(PATHS.playerMap).then((r) => (r.ok ? r.json() : null)),
-  ]);
+  let csvText;
+  let mapJson;
+  try {
+    [csvText, mapJson] = await Promise.all([
+      fetch(PATHS.rankingsCsv).then((r) => r.text()),
+      fetch(PATHS.playerMap).then((r) => (r.ok ? r.json() : null)),
+    ]);
+  } catch (error) {
+    throw new Error(
+      location.protocol === 'file:'
+        ? 'Opened as a file:// page, which blocks loading the rankings. Run `bash serve.sh` and open http://localhost:8000 instead.'
+        : `Could not load ${PATHS.rankingsCsv} — is the server running from the project root?`,
+    );
+  }
 
   const ranked = parseRankings(csvText);
   state.players = await getPlayers(PATHS.playersSnapshot, SPORT);
@@ -467,7 +477,16 @@ async function main() {
   loadStored();
   bindEvents();
 
-  await loadStaticData();
+  try {
+    await loadStaticData();
+  } catch (error) {
+    // Without rankings there is no board at all, so fail loudly rather than leaving a
+    // blank page that looks like a connection problem.
+    ui.renderSync({ status: 'error', text: 'could not load rankings' });
+    addBanner('error', error.message);
+    document.getElementById('settings').classList.add('open');
+    return;
+  }
 
   // local-config.json is git-ignored; it only prefills the form so the IDs aren't
   // committed to a repo whose context files are public.
