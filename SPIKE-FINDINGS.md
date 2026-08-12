@@ -62,7 +62,7 @@ that matters.
 | League | `FPL FANTASY 2026`, 8 teams, `status: pre_draft`, season 2025 |
 | Draft | `type: snake`, **17 rounds**, `reversal_round: 0`, `pick_timer: 60s` |
 | Draft settings | `cpu_autopick: 1`, `enforce_position_limits: 1`, `alpha_sort: 0` |
-| My roster | `tmartins14` → `user_id` `1045451004185042944` → **`roster_id` 2** |
+| My roster | username → `user_id` via `/user/<username>` → `owner_id` match → **`roster_id` 2** |
 
 `roster_positions`:
 
