@@ -24,12 +24,20 @@ export const PATHS = {
   playerMap: 'data/player-map.json',
   playersSnapshot: 'data/players-epl.json',
   localConfig: 'local-config.json',
+  targets: 'data/targets.json',
 };
 
 export const STORAGE_KEYS = {
   connection: 'fpl.connection',
   marks: 'fpl.marks',
+  articleFilters: 'fpl.articleFilters',
 };
+
+/**
+ * "High-disagreement" board filter: top quartile of analyst spread among mentioned players.
+ * Computed at runtime from whatever targets.json actually contains, not a fixed number.
+ */
+export const HIGH_DISAGREEMENT_PERCENTILE = 0.75;
 
 /**
  * An analyst who didn't rank a player writes 200, not a real rank. 130 of the 1350
@@ -49,7 +57,7 @@ export const ANALYST_COLUMNS = ['DG', 'JW', 'TA', 'AR', 'RP', 'DL', 'BB', 'DC', 
  * or swallows the tail into one 76-player block. Taking the K biggest gaps sidesteps
  * the scale problem entirely.
  */
-export const TIER_COUNT = 12;
+export const TIER_COUNT = 16;
 
 /** Analyst spread (max-min, sentinels excluded) at or above this is "high variance". */
 export const HIGH_VARIANCE_SPREAD = 40;

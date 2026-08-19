@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
+import { TIER_COUNT } from '../js/config.js';
 import { computeDraftState, picksForSlot, slotForPick } from '../js/draftState.js';
 import { parseRankings, varianceOf } from '../js/rankings.js';
 import { computeNeeds } from '../js/roster.js';
@@ -85,7 +86,7 @@ check('sorted by aggregate score', ranked.every((p, i) => i === 0 || ranked[i - 
 check('unranked sentinel never treated as a rank',
   Math.max(...ranked.flatMap((p) => p.analystRanks)) <= 150);
 check('players unranked by some analysts exist', ranked.some((p) => p.unrankedBy > 0));
-check('tiers are contiguous and capped', new Set(ranked.map((p) => p.tier)).size === 12);
+check('tiers are contiguous and capped', new Set(ranked.map((p) => p.tier)).size === TIER_COUNT);
 check('agreement reads as agreement', varianceOf(ranked[0], 40).level === 'low');
 
 /* ---------- roster need ---------- */
