@@ -69,6 +69,10 @@ async function main() {
       team: player.team_abbr,
       csvTeam: row.team,
       pos: player.position || row.pos,
+      // Sleeper allows dual-eligible players (e.g. Szoboszlai is D/M) to fill either
+      // slot in a legal roster — enforce_position_limits checks this array, not `pos`.
+      // Falls back to the single position when Sleeper doesn't carry the list.
+      positions: player.fantasy_positions?.length ? player.fantasy_positions : [player.position || row.pos],
       method: result.method,
     };
   }

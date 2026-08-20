@@ -1,6 +1,6 @@
 {
   "sport": "clubsoccer:epl",
-  "generatedAt": "2026-08-19T23:27:14.112Z",
+  "generatedAt": "2026-08-20T12:01:42.392Z",
   "byRank": {
     "1": {
       "playerId": "1213",
@@ -9,6 +9,9 @@
       "team": "MUN",
       "csvTeam": "MUN",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "2": {
@@ -18,6 +21,9 @@
       "team": "MCI",
       "csvTeam": "MCI",
       "pos": "F",
+      "positions": [
+        "F"
+      ],
       "method": "exact"
     },
     "3": {
@@ -27,6 +33,10 @@
       "team": "ARS",
       "csvTeam": "ARS",
       "pos": "M",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "4": {
@@ -36,6 +46,10 @@
       "team": "CHE",
       "csvTeam": "CHE",
       "pos": "M",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "5": {
@@ -45,6 +59,10 @@
       "team": "LIV",
       "csvTeam": "LIV",
       "pos": "M",
+      "positions": [
+        "D",
+        "M"
+      ],
       "method": "exact"
     },
     "6": {
@@ -54,6 +72,9 @@
       "team": "CHE",
       "csvTeam": "CHE",
       "pos": "F",
+      "positions": [
+        "F"
+      ],
       "method": "exact"
     },
     "7": {
@@ -63,6 +84,9 @@
       "team": "MCI",
       "csvTeam": "MCI",
       "pos": "F",
+      "positions": [
+        "F"
+      ],
       "method": "exact"
     },
     "8": {
@@ -72,6 +96,10 @@
       "team": "MCI",
       "csvTeam": "MCI",
       "pos": "M",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "9": {
@@ -81,6 +109,9 @@
       "team": "LIV",
       "csvTeam": "LIV",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "10": {
@@ -90,6 +121,9 @@
       "team": "NFO",
       "csvTeam": "NOT",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "11": {
@@ -99,6 +133,9 @@
       "team": "MCI",
       "csvTeam": "MCI",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "12": {
@@ -108,6 +145,9 @@
       "team": "LIV",
       "csvTeam": "LIV",
       "pos": "F",
+      "positions": [
+        "F"
+      ],
       "method": "exact"
     },
     "13": {
@@ -117,6 +157,9 @@
       "team": "BHA",
       "csvTeam": "BHA",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "14": {
@@ -126,6 +169,9 @@
       "team": "BRE",
       "csvTeam": "BRF",
       "pos": "F",
+      "positions": [
+        "F"
+      ],
       "method": "exact"
     },
     "15": {
@@ -135,6 +181,9 @@
       "team": "ARS",
       "csvTeam": "ARS",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "16": {
@@ -144,6 +193,9 @@
       "team": "TOT",
       "csvTeam": "TOT",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "17": {
@@ -153,6 +205,9 @@
       "team": "MUN",
       "csvTeam": "MUN",
       "pos": "F",
+      "positions": [
+        "F"
+      ],
       "method": "exact"
     },
     "18": {
@@ -162,6 +217,9 @@
       "team": "LIV",
       "csvTeam": "LIV",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "19": {
@@ -171,6 +229,9 @@
       "team": "LEE",
       "csvTeam": "LEE",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "20": {
@@ -180,6 +241,9 @@
       "team": "ARS",
       "csvTeam": "ARS",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "21": {
@@ -189,6 +253,9 @@
       "team": "EVE",
       "csvTeam": "EVE",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "22": {
@@ -198,6 +265,9 @@
       "team": "CHE",
       "csvTeam": "CHE",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "23": {
@@ -207,6 +277,10 @@
       "team": "TOT",
       "csvTeam": "TOT",
       "pos": "M",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "24": {
@@ -216,6 +290,10 @@
       "team": "MUN",
       "csvTeam": "MUN",
       "pos": "F",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "25": {
@@ -225,6 +303,9 @@
       "team": "CHE",
       "csvTeam": "CHE",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "26": {
@@ -234,6 +315,10 @@
       "team": "BRE",
       "csvTeam": "BRF",
       "pos": "M",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "27": {
@@ -243,6 +328,10 @@
       "team": "CRY",
       "csvTeam": "CRY",
       "pos": "D",
+      "positions": [
+        "D",
+        "M"
+      ],
       "method": "exact"
     },
     "28": {
@@ -252,6 +341,9 @@
       "team": "BOU",
       "csvTeam": "BOU",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "29": {
@@ -261,6 +353,9 @@
       "team": "MCI",
       "csvTeam": "MCI",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "30": {
@@ -270,6 +365,9 @@
       "team": "EVE",
       "csvTeam": "EVE",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "31": {
@@ -279,6 +377,10 @@
       "team": "NFO",
       "csvTeam": "NOT",
       "pos": "D",
+      "positions": [
+        "D",
+        "M"
+      ],
       "method": "exact"
     },
     "32": {
@@ -288,6 +390,9 @@
       "team": "MCI",
       "csvTeam": "MCI",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "33": {
@@ -297,6 +402,10 @@
       "team": "LIV",
       "csvTeam": "LIV",
       "pos": "F",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "34": {
@@ -306,6 +415,10 @@
       "team": "EVE",
       "csvTeam": "EVE",
       "pos": "F",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "35": {
@@ -315,6 +428,9 @@
       "team": "ARS",
       "csvTeam": "ARS",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "36": {
@@ -324,6 +440,9 @@
       "team": "MCI",
       "csvTeam": "MCI",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "37": {
@@ -333,6 +452,9 @@
       "team": "BOU",
       "csvTeam": "BOU",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "38": {
@@ -342,6 +464,10 @@
       "team": "MUN",
       "csvTeam": "MUN",
       "pos": "D",
+      "positions": [
+        "D",
+        "M"
+      ],
       "method": "exact"
     },
     "39": {
@@ -351,6 +477,9 @@
       "team": "AVL",
       "csvTeam": "AVL",
       "pos": "F",
+      "positions": [
+        "F"
+      ],
       "method": "exact"
     },
     "40": {
@@ -360,6 +489,10 @@
       "team": "LEE",
       "csvTeam": "LEE",
       "pos": "F",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "41": {
@@ -369,6 +502,9 @@
       "team": "SUN",
       "csvTeam": "SUN",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "42": {
@@ -378,6 +514,9 @@
       "team": "LEE",
       "csvTeam": "LEE",
       "pos": "F",
+      "positions": [
+        "F"
+      ],
       "method": "exact"
     },
     "43": {
@@ -387,6 +526,9 @@
       "team": "ARS",
       "csvTeam": "ARS",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "44": {
@@ -396,6 +538,10 @@
       "team": "MCI",
       "csvTeam": "MCI",
       "pos": "D",
+      "positions": [
+        "D",
+        "M"
+      ],
       "method": "exact"
     },
     "45": {
@@ -405,6 +551,9 @@
       "team": "MCI",
       "csvTeam": "MCI",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "46": {
@@ -414,6 +563,10 @@
       "team": "CRY",
       "csvTeam": "CRY",
       "pos": "F",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "47": {
@@ -423,6 +576,9 @@
       "team": "BOU",
       "csvTeam": "BOU",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "48": {
@@ -432,6 +588,9 @@
       "team": "CHE",
       "csvTeam": "CHE",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "49": {
@@ -441,6 +600,9 @@
       "team": "SUN",
       "csvTeam": "SUN",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "last_name+tiebreak"
     },
     "50": {
@@ -450,6 +612,10 @@
       "team": "BOU",
       "csvTeam": "BOU",
       "pos": "F",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "51": {
@@ -459,6 +625,9 @@
       "team": "ARS",
       "csvTeam": "ARS",
       "pos": "F",
+      "positions": [
+        "F"
+      ],
       "method": "exact"
     },
     "52": {
@@ -468,6 +637,9 @@
       "team": "SUN",
       "csvTeam": "SUN",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "53": {
@@ -477,6 +649,10 @@
       "team": "MUN",
       "csvTeam": "MUN",
       "pos": "M",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "54": {
@@ -486,6 +662,9 @@
       "team": "ARS",
       "csvTeam": "ARS",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "55": {
@@ -495,6 +674,9 @@
       "team": "BRE",
       "csvTeam": "BRF",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "56": {
@@ -504,6 +686,9 @@
       "team": "CHE",
       "csvTeam": "CHE",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "57": {
@@ -513,6 +698,9 @@
       "team": "NEW",
       "csvTeam": "NEW",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "58": {
@@ -522,6 +710,9 @@
       "team": "MCI",
       "csvTeam": "MCI",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "59": {
@@ -531,6 +722,9 @@
       "team": "ARS",
       "csvTeam": "ARS",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "60": {
@@ -540,6 +734,9 @@
       "team": "FUL",
       "csvTeam": "FUL",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "61": {
@@ -549,6 +746,9 @@
       "team": "EVE",
       "csvTeam": "EVE",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "62": {
@@ -558,6 +758,10 @@
       "team": "ARS",
       "csvTeam": "ARS",
       "pos": "F",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "63": {
@@ -567,6 +771,9 @@
       "team": "ARS",
       "csvTeam": "ARS",
       "pos": "F",
+      "positions": [
+        "F"
+      ],
       "method": "exact"
     },
     "64": {
@@ -576,6 +783,9 @@
       "team": "TOT",
       "csvTeam": "TOT",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "65": {
@@ -585,6 +795,9 @@
       "team": "LIV",
       "csvTeam": "LIV",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "66": {
@@ -594,6 +807,9 @@
       "team": "CRY",
       "csvTeam": "CRY",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "67": {
@@ -603,6 +819,9 @@
       "team": "MUN",
       "csvTeam": "MUN",
       "pos": "F",
+      "positions": [
+        "F"
+      ],
       "method": "exact"
     },
     "68": {
@@ -612,6 +831,9 @@
       "team": "NEW",
       "csvTeam": "NEW",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "69": {
@@ -621,6 +843,10 @@
       "team": "MCI",
       "csvTeam": "MCI",
       "pos": "F",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "alias"
     },
     "70": {
@@ -630,6 +856,10 @@
       "team": "AVL",
       "csvTeam": "AVL",
       "pos": "M",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "71": {
@@ -639,6 +869,9 @@
       "team": "TOT",
       "csvTeam": "TOT",
       "pos": "F",
+      "positions": [
+        "F"
+      ],
       "method": "exact"
     },
     "72": {
@@ -648,6 +881,9 @@
       "team": "BHA",
       "csvTeam": "BHA",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "73": {
@@ -657,6 +893,9 @@
       "team": "BHA",
       "csvTeam": "BHA",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "74": {
@@ -666,6 +905,10 @@
       "team": "CHE",
       "csvTeam": "CHE",
       "pos": "F",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "75": {
@@ -675,6 +918,10 @@
       "team": "BRE",
       "csvTeam": "BRF",
       "pos": "M",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "76": {
@@ -684,6 +931,10 @@
       "team": "BHA",
       "csvTeam": "BHA",
       "pos": "M",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "77": {
@@ -693,6 +944,9 @@
       "team": "SUN",
       "csvTeam": "SUN",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "78": {
@@ -702,6 +956,10 @@
       "team": "FUL",
       "csvTeam": "FUL",
       "pos": "M",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "79": {
@@ -711,6 +969,10 @@
       "team": "CHE",
       "csvTeam": "CHE",
       "pos": "M",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "80": {
@@ -720,6 +982,9 @@
       "team": "TOT",
       "csvTeam": "TOT",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "81": {
@@ -729,6 +994,9 @@
       "team": "MUN",
       "csvTeam": "MUN",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "82": {
@@ -738,6 +1006,9 @@
       "team": "CRY",
       "csvTeam": "CRY",
       "pos": "F",
+      "positions": [
+        "F"
+      ],
       "method": "exact"
     },
     "83": {
@@ -747,6 +1018,10 @@
       "team": "LIV",
       "csvTeam": "LIV",
       "pos": "F",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "84": {
@@ -756,6 +1031,9 @@
       "team": "MCI",
       "csvTeam": "MCI",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "85": {
@@ -765,6 +1043,9 @@
       "team": "BHA",
       "csvTeam": "BHA",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "86": {
@@ -774,6 +1055,10 @@
       "team": "BHA",
       "csvTeam": "BHA",
       "pos": "F",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "87": {
@@ -783,6 +1068,9 @@
       "team": "BRE",
       "csvTeam": "BRF",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "88": {
@@ -792,6 +1080,9 @@
       "team": "TOT",
       "csvTeam": "TOT",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "89": {
@@ -801,6 +1092,9 @@
       "team": "BRE",
       "csvTeam": "BRF",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "90": {
@@ -810,6 +1104,9 @@
       "team": "CHE",
       "csvTeam": "CHE",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "91": {
@@ -819,6 +1116,10 @@
       "team": "FUL",
       "csvTeam": "FUL",
       "pos": "F",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "92": {
@@ -828,6 +1129,9 @@
       "team": "HUL",
       "csvTeam": "HUL",
       "pos": "F",
+      "positions": [
+        "F"
+      ],
       "method": "exact"
     },
     "93": {
@@ -837,6 +1141,9 @@
       "team": "TOT",
       "csvTeam": "TOT",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "94": {
@@ -846,6 +1153,9 @@
       "team": "MUN",
       "csvTeam": "MUN",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "95": {
@@ -855,6 +1165,9 @@
       "team": "MCI",
       "csvTeam": "MCI",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "96": {
@@ -864,6 +1177,9 @@
       "team": "MUN",
       "csvTeam": "MUN",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "97": {
@@ -873,6 +1189,9 @@
       "team": "LEE",
       "csvTeam": "LEE",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "98": {
@@ -882,6 +1201,9 @@
       "team": "ARS",
       "csvTeam": "ARS",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "99": {
@@ -891,6 +1213,9 @@
       "team": "BOU",
       "csvTeam": "BOU",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "100": {
@@ -900,6 +1225,9 @@
       "team": "BHA",
       "csvTeam": "BHA",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "101": {
@@ -909,6 +1237,9 @@
       "team": "CRY",
       "csvTeam": "CRY",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "102": {
@@ -918,6 +1249,9 @@
       "team": "NEW",
       "csvTeam": "NEW",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "103": {
@@ -927,6 +1261,9 @@
       "team": "AVL",
       "csvTeam": "AVL",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "104": {
@@ -936,6 +1273,10 @@
       "team": "BRE",
       "csvTeam": "BRF",
       "pos": "M",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "105": {
@@ -945,6 +1286,9 @@
       "team": "LEE",
       "csvTeam": "LEE",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "106": {
@@ -954,6 +1298,9 @@
       "team": "NEW",
       "csvTeam": "NEW",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "107": {
@@ -963,6 +1310,10 @@
       "team": "LIV",
       "csvTeam": "LIV",
       "pos": "D",
+      "positions": [
+        "D",
+        "M"
+      ],
       "method": "exact"
     },
     "108": {
@@ -972,6 +1323,10 @@
       "team": "LEE",
       "csvTeam": "LEE",
       "pos": "F",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "109": {
@@ -981,6 +1336,9 @@
       "team": "BHA",
       "csvTeam": "BHA",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "110": {
@@ -990,6 +1348,10 @@
       "team": "IPS",
       "csvTeam": "IPS",
       "pos": "M",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "111": {
@@ -999,6 +1361,9 @@
       "team": "CRY",
       "csvTeam": "CRY",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "112": {
@@ -1008,6 +1373,9 @@
       "team": "EVE",
       "csvTeam": "EVE",
       "pos": "F",
+      "positions": [
+        "F"
+      ],
       "method": "exact"
     },
     "113": {
@@ -1017,6 +1385,10 @@
       "team": "BHA",
       "csvTeam": "BHA",
       "pos": "M",
+      "positions": [
+        "D",
+        "M"
+      ],
       "method": "exact"
     },
     "114": {
@@ -1026,6 +1398,9 @@
       "team": "TOT",
       "csvTeam": "TOT",
       "pos": "F",
+      "positions": [
+        "F"
+      ],
       "method": "exact"
     },
     "115": {
@@ -1035,6 +1410,9 @@
       "team": "LEE",
       "csvTeam": "LEE",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "116": {
@@ -1044,6 +1422,10 @@
       "team": "ARS",
       "csvTeam": "ARS",
       "pos": "M",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "117": {
@@ -1053,6 +1435,9 @@
       "team": "SUN",
       "csvTeam": "SUN",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "118": {
@@ -1062,6 +1447,9 @@
       "team": "BOU",
       "csvTeam": "BOU",
       "pos": "F",
+      "positions": [
+        "F"
+      ],
       "method": "exact"
     },
     "119": {
@@ -1071,6 +1459,9 @@
       "team": "NEW",
       "csvTeam": "NEW",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "120": {
@@ -1080,6 +1471,9 @@
       "team": "EVE",
       "csvTeam": "EVE",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "121": {
@@ -1089,6 +1483,10 @@
       "team": "NFO",
       "csvTeam": "NOT",
       "pos": "M",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "122": {
@@ -1098,6 +1496,10 @@
       "team": "FUL",
       "csvTeam": "FUL",
       "pos": "M",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "123": {
@@ -1107,6 +1509,9 @@
       "team": "EVE",
       "csvTeam": "EVE",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "124": {
@@ -1116,6 +1521,9 @@
       "team": "NFO",
       "csvTeam": "NOT",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "125": {
@@ -1125,6 +1533,9 @@
       "team": "NEW",
       "csvTeam": "NEW",
       "pos": "F",
+      "positions": [
+        "F"
+      ],
       "method": "exact"
     },
     "126": {
@@ -1134,6 +1545,9 @@
       "team": "NFO",
       "csvTeam": "NOT",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "127": {
@@ -1143,6 +1557,9 @@
       "team": "CHE",
       "csvTeam": "CHE",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "128": {
@@ -1152,6 +1569,9 @@
       "team": "NEW",
       "csvTeam": "NEW",
       "pos": "F",
+      "positions": [
+        "F"
+      ],
       "method": "exact"
     },
     "129": {
@@ -1161,6 +1581,9 @@
       "team": "FUL",
       "csvTeam": "FUL",
       "pos": "F",
+      "positions": [
+        "F"
+      ],
       "method": "exact"
     },
     "130": {
@@ -1170,6 +1593,9 @@
       "team": "LEE",
       "csvTeam": "LEE",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "131": {
@@ -1179,6 +1605,9 @@
       "team": "LIV",
       "csvTeam": "LIV",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "132": {
@@ -1188,6 +1617,9 @@
       "team": "NFO",
       "csvTeam": "NOT",
       "pos": "F",
+      "positions": [
+        "F"
+      ],
       "method": "exact"
     },
     "133": {
@@ -1197,6 +1629,10 @@
       "team": "CRY",
       "csvTeam": "CRY",
       "pos": "M",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "134": {
@@ -1206,6 +1642,9 @@
       "team": "LIV",
       "csvTeam": "LIV",
       "pos": "F",
+      "positions": [
+        "F"
+      ],
       "method": "exact"
     },
     "135": {
@@ -1215,6 +1654,9 @@
       "team": "SUN",
       "csvTeam": "SUN",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "136": {
@@ -1224,6 +1666,9 @@
       "team": "EVE",
       "csvTeam": "EVE",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "137": {
@@ -1233,6 +1678,9 @@
       "team": "NEW",
       "csvTeam": "NEW",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "138": {
@@ -1242,6 +1690,10 @@
       "team": "MUN",
       "csvTeam": "MUN",
       "pos": "M",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     },
     "139": {
@@ -1251,6 +1703,9 @@
       "team": "NEW",
       "csvTeam": "NEW",
       "pos": "F",
+      "positions": [
+        "F"
+      ],
       "method": "exact"
     },
     "140": {
@@ -1260,6 +1715,9 @@
       "team": "MCI",
       "csvTeam": "MCI",
       "pos": "F",
+      "positions": [
+        "F"
+      ],
       "method": "exact"
     },
     "141": {
@@ -1269,6 +1727,9 @@
       "team": "CRY",
       "csvTeam": "CRY",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "142": {
@@ -1278,6 +1739,9 @@
       "team": "BOU",
       "csvTeam": "BOU",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "143": {
@@ -1287,6 +1751,9 @@
       "team": "BHA",
       "csvTeam": "BHA",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "144": {
@@ -1296,6 +1763,9 @@
       "team": "FUL",
       "csvTeam": "FUL",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "145": {
@@ -1305,6 +1775,9 @@
       "team": "TOT",
       "csvTeam": "TOT",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "146": {
@@ -1314,6 +1787,9 @@
       "team": "BHA",
       "csvTeam": "BHA",
       "pos": "F",
+      "positions": [
+        "F"
+      ],
       "method": "exact"
     },
     "147": {
@@ -1323,6 +1799,9 @@
       "team": "NFO",
       "csvTeam": "NOT",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "148": {
@@ -1332,6 +1811,9 @@
       "team": "AVL",
       "csvTeam": "AVL",
       "pos": "D",
+      "positions": [
+        "D"
+      ],
       "method": "exact"
     },
     "149": {
@@ -1341,6 +1823,9 @@
       "team": "BHA",
       "csvTeam": "BHA",
       "pos": "M",
+      "positions": [
+        "M"
+      ],
       "method": "exact"
     },
     "150": {
@@ -1350,6 +1835,10 @@
       "team": "BOU",
       "csvTeam": "BOU",
       "pos": "M",
+      "positions": [
+        "F",
+        "M"
+      ],
       "method": "exact"
     }
   }

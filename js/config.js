@@ -25,6 +25,7 @@ export const PATHS = {
   playersSnapshot: 'data/players-epl.json',
   localConfig: 'local-config.json',
   targets: 'data/targets.json',
+  draftAnalysis: 'content/draft-analysis.json',
 };
 
 export const STORAGE_KEYS = {
@@ -192,3 +193,36 @@ export const BENCH_SLOT = 'BN';
  * about once a minute, which costs one extra request per minute.
  */
 export const LEAGUE_RECHECK_POLLS = 10;
+
+/* ---------- post-draft recap (js/analysis.js) ---------- */
+
+/**
+ * How much bench value counts toward a team's grade, relative to starters.
+ *
+ * Bench players never score for you directly, but depth still matters — injuries and
+ * rotation happen over a 38-week season. 0.2 means a great bench can nudge a grade, not
+ * carry one; starters still dominate the score.
+ */
+export const BENCH_WEIGHT = 0.2;
+
+/**
+ * Fixed grade curve applied to the league's own 8 teams, best to worst.
+ *
+ * Deliberately relative rather than an absolute bar: an absolute score cutoff could
+ * grade a tightly-matched league as eight B-minuses, which defeats the point — the
+ * worst team in *this* league should always read as the worst team, and the best as
+ * the best, so the trash-talk-vs-praise split always has real range to work with.
+ */
+export const GRADE_CURVE = ['A+', 'A', 'B+', 'B', 'C+', 'C', 'D', 'F'];
+
+/** Games in a full EPL season — the projected record is out of this many. */
+export const SEASON_GAMES = 38;
+
+/**
+ * Steepness of the logistic curve turning a team's strength z-score into a win
+ * percentage. There's no fixture list to simulate, so this is a projection for
+ * bragging rights, not a forecast: 1.0 keeps the best/worst teams in a believable
+ * band (roughly 26-30 wins and 8-12 wins respectively for a typical 8-team spread)
+ * rather than flattening everyone toward .500 or blowing out to 38-0.
+ */
+export const RECORD_STEEPNESS = 1.0;

@@ -7,8 +7,8 @@
  */
 
 import {
-  CONNECT_ATTEMPTS, CONNECT_RETRY_MS, LEAGUE_RECHECK_POLLS, PATHS, POLL_BACKOFF_MAX_MS,
-  POLL_INTERVAL_MS, SPORT, STORAGE_KEYS,
+  CONNECT_ATTEMPTS, CONNECT_RETRY_MS, HIGH_DISAGREEMENT_PERCENTILE, LEAGUE_RECHECK_POLLS, PATHS,
+  POLL_BACKOFF_MAX_MS, POLL_INTERVAL_MS, SPORT, STORAGE_KEYS,
 } from './config.js';
 import {
   getDraft, getDraftPicks, getLeague, getLeagueDrafts, getLeagueRosters, getLeagueUsers,
@@ -18,10 +18,15 @@ import { computeDraftState, findMySlot, indexPicks } from './draftState.js';
 import { buildMarket, demandAhead } from './market.js';
 import { parseRankings } from './rankings.js';
 import { computeNeeds, needScoreByPosition } from './roster.js';
+import { analyzeDraft } from './analysis.js';
 import {
   depletedPositions, forceGoalkeeperPick, goalkeeperOptions, leagueClubs, recommend,
   unrankedFallback,
 } from './recommend.js';
+import {
+  articlesById, highDisagreementThreshold, joinTargetsToPlayerIds, playerIdByCanonicalName,
+  sortedArticles,
+} from './articles.js';
 import * as ui from './ui.js';
 import { startReplay, isReplayMode } from '../tools/replay.mjs';
 
@@ -41,9 +46,27 @@ const state = {
   // playerId -> 'must' | 'star' | 'flag' | 'never'. One map rather than a set per mark,
   // so the four are mutually exclusive by construction.
   marks: new Map(),
-  filters: { pos: 'ALL', query: '', hideDrafted: false, groupByRound: false },
+  filters: {
+    pos: 'ALL', query: '', hideDrafted: false, groupByRound: false,
+    // Neutral article-layer filters — combine by AND with everything above and with each
+    // other. Persisted separately (STORAGE_KEYS.articleFilters) since pos/query/hideDrafted
+    // have never been persisted.
+    article: { mentioned: false, staleRisk: false, conflicts: false, highDisagreement: false },
+  },
   banners: [],
   lastSyncedAt: null,
+  view: 'board',
+  // Article layer, all optional — stay at these empty defaults whenever data/targets.json is
+  // absent or fails to load, which is every downstream consumer's no-op case.
+  targets: null,
+  articleDataByPlayerId: new Map(),
+  articlesById: new Map(),
+  playerIdByCanonicalName: new Map(),
+  highDisagreementThreshold: null,
+  expandedPlayerIds: new Set(),
+  // Hand-written post-draft recap prose (content/draft-analysis.json). Optional, same
+  // degrade-gracefully rule as targets.json — its absence just means blank blurbs.
+  analysisContent: null,
   polling: false,
   pollTimer: null,
   backoffMs: 0,
@@ -66,6 +89,8 @@ function loadStored() {
       for (const playerId of marks.starred ?? []) state.marks.set(playerId, 'star');
       for (const playerId of marks.flagged ?? []) state.marks.set(playerId, 'flag');
     }
+    const articleFilters = JSON.parse(localStorage.getItem(STORAGE_KEYS.articleFilters) || 'null');
+    if (articleFilters) Object.assign(state.filters.article, articleFilters);
   } catch (error) {
     console.warn('ignoring unreadable localStorage', error);
   }
@@ -79,6 +104,10 @@ function saveMarks() {
   localStorage.setItem(STORAGE_KEYS.marks, JSON.stringify({
     byPlayer: Object.fromEntries(state.marks),
   }));
+}
+
+function saveArticleFilters() {
+  localStorage.setItem(STORAGE_KEYS.articleFilters, JSON.stringify(state.filters.article));
 }
 
 /* ---------- static data ---------- */
@@ -105,6 +134,7 @@ async function loadStaticData() {
   if (!mapJson) {
     addBanner('error', 'data/player-map.json is missing — run `node tools/buildPlayerMap.mjs`. Live picks cannot be matched to rankings.');
     state.ranked = ranked.map((p) => ({ ...p, playerId: null }));
+    await loadArticleData(null);
     return;
   }
 
@@ -119,6 +149,9 @@ async function loadStaticData() {
       name: entry?.sleeperName || player.name,
       team: entry?.team || player.team,
       pos: entry?.pos || player.pos,
+      // Dual-eligible players (Sleeper's fantasy_positions, e.g. Szoboszlai is D/M) —
+      // `pos` above stays the single value the CSV/tier pipeline is built around.
+      positions: entry?.positions?.length ? entry.positions : [entry?.pos || player.pos],
     };
   });
 
@@ -129,6 +162,57 @@ async function loadStaticData() {
   const unmapped = state.ranked.filter((p) => !p.playerId);
   if (unmapped.length) {
     addBanner('warn', `${unmapped.length} ranked players have no Sleeper id — they will never show as drafted. Re-run tools/buildPlayerMap.mjs.`);
+  }
+
+  await loadArticleData(mapJson);
+  await loadAnalysisContent();
+}
+
+/**
+ * Hand-written post-draft recap prose. Entirely optional and never throws — same
+ * degrade-gracefully rule as the article layer: absence just means the analysis page
+ * shows numbers with no blurb underneath, not a broken page.
+ */
+async function loadAnalysisContent() {
+  try {
+    // no-store: this file gets hand-edited and re-served without a version-busting
+    // filename (see README's "Draft grades"), so a normal cached fetch can silently
+    // show stale prose after a rewrite until the user does a hard refresh.
+    const response = await fetch(PATHS.draftAnalysis, { cache: 'no-store' });
+    if (response.ok) state.analysisContent = await response.json();
+  } catch {
+    // Absent or unreadable — the analysis page falls back to numbers-only.
+  }
+}
+
+/**
+ * Neutral article layer (build_targets.py's output). Entirely optional: its absence or any
+ * failure loading it must never affect the board, so this never throws and never banners —
+ * just a console note, same as a plain missing-file degrade.
+ */
+async function loadArticleData(mapJson) {
+  let targets = null;
+  try {
+    const response = await fetch(PATHS.targets);
+    if (response.ok) targets = await response.json();
+  } catch {
+    // Absent or unreadable — fall through with targets = null.
+  }
+
+  if (!targets || !mapJson) {
+    console.info('data/targets.json not found — article layer disabled.');
+    return;
+  }
+
+  state.targets = targets;
+  const { byPlayerId, unresolved } = joinTargetsToPlayerIds(targets, mapJson);
+  state.articleDataByPlayerId = byPlayerId;
+  state.articlesById = articlesById(targets);
+  state.playerIdByCanonicalName = playerIdByCanonicalName(byPlayerId);
+  state.highDisagreementThreshold = highDisagreementThreshold(byPlayerId, HIGH_DISAGREEMENT_PERCENTILE);
+
+  if (unresolved.length) {
+    console.warn(`${unresolved.length} article-mentioned player(s) did not match a Sleeper id: ${unresolved.join(', ')}`);
   }
 }
 
@@ -186,6 +270,45 @@ async function fullRefresh(reason) {
   } catch (error) {
     reportConnectFailure(error);
   }
+}
+
+/**
+ * Clear marks and drop the connection entirely — for switching to a new draft, not for
+ * resyncing an existing one (that's Refresh, which deliberately keeps marks and settings).
+ *
+ * "Drafted" status is never stored locally — it's derived fresh from Sleeper's picks on every
+ * poll — so there is no local copy of it to reset while staying connected; it would just
+ * reappear on the next sync. Disconnecting is what actually makes the board show nobody as
+ * drafted. The draft id is dropped too (not the league id or username), since it's the one
+ * connection field that's per-draft rather than per-league: a fresh Connect re-derives
+ * whatever draft the league currently points at instead of reloading the old one.
+ */
+function resetAll() {
+  stopPolling();
+  clearEtags();
+
+  state.marks = new Map();
+  saveMarks();
+
+  state.draft = null;
+  state.picks = [];
+  state.userId = null;
+  state.myRosterId = null;
+  state.mySlot = null;
+  state.teamNameByRosterId = new Map();
+  state.teamNameBySlot = new Map();
+  state.lastSyncedAt = null;
+  state.lastPickCount = 0;
+  state.pollsSinceLeagueCheck = 0;
+  state.expandedPlayerIds = new Set();
+
+  state.connection.draftId = '';
+  saveConnection();
+  fillConnectionForm();
+
+  clearBanners();
+  ui.renderSync({ status: 'idle', text: 'not connected' });
+  render();
 }
 
 async function connect() {
@@ -387,9 +510,33 @@ function render() {
   }
   allPicks.sort((a, b) => a.pickNo - b.pickNo);
 
+  // Grades only mean something once every pick has happened — the recap is keyed off
+  // the draft's own status, not the roster/board machinery below.
+  const analysisData = draftState.isComplete && byRosterId.size
+    ? (() => {
+      const { teams, draftSteal, draftReach } = analyzeDraft({
+        byRosterId,
+        rosterPositions: state.league?.roster_positions ?? [],
+      });
+      const blurbByRosterId = new Map(
+        Object.entries(state.analysisContent?.teams ?? {}).map(([id, t]) => [Number(id), t.blurb]),
+      );
+      return {
+        complete: true,
+        teams,
+        draftSteal,
+        draftReach,
+        teamNameByRosterId: state.teamNameByRosterId,
+        leagueSummary: state.analysisContent?.leagueSummary ?? '',
+        blurbByRosterId,
+      };
+    })()
+    : { complete: false };
+
   const myRoster = (byRosterId.get(state.myRosterId) ?? []).map((p) => ({
     name: p.name,
     position: p.position,
+    positions: p.positions,
     playerId: p.playerId,
   }));
 
@@ -455,7 +602,13 @@ function render() {
     teams: draftState.teams,
     myRosterId: state.myRosterId,
     unranked,
+    articleDataByPlayerId: state.articleDataByPlayerId,
+    articlesById: state.articlesById,
+    highDisagreementThreshold: state.highDisagreementThreshold,
+    expandedPlayerIds: state.expandedPlayerIds,
   });
+  ui.renderArticlesPage(sortedArticles(state.targets));
+  ui.renderAnalysisPage(analysisData);
   ui.renderMarket(market, demandAhead(market), { teamsAhead: market.upcoming.length });
   ui.renderRoster(needs, { rosterLoaded: state.myRosterId != null });
   ui.renderGoalkeepers(goalkeepers, {
@@ -527,6 +680,36 @@ function clearBanners() {
 
 /* ---------- events ---------- */
 
+/** Jumps from an Articles-page chip to the player's board row, opening its mention detail. */
+function jumpToPlayer(canonicalName) {
+  const playerId = state.playerIdByCanonicalName.get(canonicalName);
+  if (!playerId) return;
+
+  // Query is set to the board's own spelling of the name (not necessarily the CSV canonical
+  // name — they disagree on accents for ~1 in 6 players) so the existing search filter finds
+  // it. This overwrites whatever the user was searching, which is the point of "jump".
+  const boardName = state.rankedByPlayerId.get(playerId)?.name ?? canonicalName;
+  state.filters.pos = 'ALL';
+  state.filters.query = boardName;
+  document.getElementById('search').value = boardName;
+  for (const b of document.querySelectorAll('#posFilters button')) {
+    b.classList.toggle('active', b.dataset.pos === 'ALL');
+  }
+  state.expandedPlayerIds.add(playerId);
+
+  state.view = 'board';
+  ui.setView('board');
+  render();
+  requestAnimationFrame(() => ui.flashRow(playerId));
+}
+
+/** Jumps from a row-detail mention to its Articles-page card. */
+function jumpToArticle(articleId) {
+  state.view = 'articles';
+  ui.setView('articles');
+  requestAnimationFrame(() => ui.flashArticleCard(articleId));
+}
+
 function bindEvents() {
   document.getElementById('settingsToggle').addEventListener('click', () => {
     document.getElementById('settings').classList.toggle('open');
@@ -552,6 +735,13 @@ function bindEvents() {
   document.getElementById('refreshBtn').addEventListener('click', () => {
     if (!state.connection.leagueId) return;
     fullRefresh();
+  });
+
+  document.getElementById('resetBtn').addEventListener('click', () => {
+    const ok = window.confirm(
+      'Reset all marks and disconnect? Your star/flag/must/never marks will be cleared and this cannot be undone.',
+    );
+    if (ok) resetAll();
   });
 
   document.getElementById('disconnectBtn').addEventListener('click', () => {
@@ -597,15 +787,55 @@ function bindEvents() {
   // The four marks are one scale, so setting any of them replaces whatever was there;
   // clicking the active one clears it.
   document.getElementById('board').addEventListener('click', (event) => {
-    const button = event.target.closest('button[data-mark]');
+    const markButton = event.target.closest('button[data-mark]');
+    if (markButton) {
+      const { mark, playerId } = markButton.dataset;
+      if (state.marks.get(playerId) === mark) state.marks.delete(playerId);
+      else state.marks.set(playerId, mark);
+      saveMarks();
+      render();
+      return;
+    }
+
+    // 📄 badge: expand/collapse this row's article mentions. Purely a UI toggle, not persisted.
+    const mentionToggle = event.target.closest('button[data-mention-toggle]');
+    if (mentionToggle) {
+      const playerId = mentionToggle.dataset.mentionToggle;
+      if (state.expandedPlayerIds.has(playerId)) state.expandedPlayerIds.delete(playerId);
+      else state.expandedPlayerIds.add(playerId);
+      render();
+      return;
+    }
+
+    // A mention's article title, inside the expanded detail — jump to that Articles card.
+    const articleJump = event.target.closest('button[data-article-jump]');
+    if (articleJump) jumpToArticle(articleJump.dataset.articleJump);
+  });
+
+  document.getElementById('pageNav').addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-view]');
     if (!button) return;
-    const { mark, playerId } = button.dataset;
+    state.view = button.dataset.view;
+    ui.setView(state.view);
+  });
 
-    if (state.marks.get(playerId) === mark) state.marks.delete(playerId);
-    else state.marks.set(playerId, mark);
-
-    saveMarks();
+  // Sync button state from whatever loadStored() read out of localStorage.
+  for (const button of document.querySelectorAll('#articleFilters button[data-artfilter]')) {
+    button.classList.toggle('active', !!state.filters.article[button.dataset.artfilter]);
+  }
+  document.getElementById('articleFilters').addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-artfilter]');
+    if (!button) return;
+    const key = button.dataset.artfilter;
+    state.filters.article[key] = !state.filters.article[key];
+    button.classList.toggle('active', state.filters.article[key]);
+    saveArticleFilters();
     render();
+  });
+
+  document.getElementById('articleCards').addEventListener('click', (event) => {
+    const chip = event.target.closest('button[data-player-jump]');
+    if (chip) jumpToPlayer(chip.dataset.playerJump);
   });
 }
 

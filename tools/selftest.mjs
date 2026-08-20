@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-import { TIER_COUNT } from '../js/config.js';
+import { GRADE_CURVE, SEASON_GAMES, TIER_COUNT } from '../js/config.js';
 import { computeDraftState, picksForSlot, slotForPick } from '../js/draftState.js';
 import { parseRankings, varianceOf } from '../js/rankings.js';
 import { computeNeeds } from '../js/roster.js';
@@ -20,6 +20,10 @@ import {
 } from '../js/recommend.js';
 import { positionRunRates, slotToRoster, survivalProbability } from '../js/market.js';
 import { normalizeName } from '../js/matching.js';
+import {
+  analyzeDraft, gradeTeams, positionStrength, projectedRecord, stealsAndReaches,
+  teamScore, teamsFromPicks, teamStealAndReach,
+} from '../js/analysis.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TEAMS = 8;
@@ -317,6 +321,111 @@ check('the forced last pick shows only keepers',
 check('the forced last pick leads with a keeper', forced.bestOverall.player.name === 'Onana');
 check('nothing is pinned on a forced pick', forced.mustDraft.length === 0);
 check('the forced pick is flagged for the UI', forced.forcedGoalkeeper === true);
+
+/* ---------- post-draft analysis ---------- */
+
+// Lower agg = better player = higher baseValueOf. Team A is stacked, team B is not.
+const strongStarters = [
+  { position: 'D', ranked: { agg: 5 } },
+  { position: 'M', ranked: { agg: 5 } },
+  { position: 'F', ranked: { agg: 5 } },
+  { position: 'GK', ranked: null },
+];
+const weakStarters = [
+  { position: 'D', ranked: { agg: 100 } },
+  { position: 'M', ranked: { agg: 100 } },
+  { position: 'F', ranked: { agg: 100 } },
+  { position: 'GK', ranked: null },
+];
+
+check('a stacked roster scores higher than a weak one',
+  teamScore({ starters: strongStarters, bench: [] }) > teamScore({ starters: weakStarters, bench: [] }));
+
+const withGreatBench = teamScore({ starters: weakStarters, bench: [{ position: 'D', ranked: { agg: 1 } }] });
+const withoutBench = teamScore({ starters: weakStarters, bench: [] });
+check('bench value nudges the score but does not dominate it',
+  withGreatBench > withoutBench && withGreatBench < withoutBench + 1,
+  `got a ${(withGreatBench - withoutBench).toFixed(3)} bump`);
+
+check('an unranked GK never contributes to score', (() => {
+  const withStrongGk = teamScore({
+    starters: [...weakStarters.slice(0, 3), { position: 'GK', ranked: { agg: 1 } }], bench: [],
+  });
+  // GK is filtered out of the score regardless of whether it happens to carry a rank.
+  return withStrongGk === withoutBench;
+})());
+
+const posMap = positionStrength(new Map([
+  [1, { starters: [{ position: 'D', ranked: { agg: 5 } }] }],
+  [2, { starters: [{ position: 'D', ranked: { agg: 50 } }] }],
+]));
+check('the stronger position group ranks #1 in the league',
+  posMap.get(1).D.leagueRank === 1 && posMap.get(2).D.leagueRank === 2);
+
+const eightScores = Array.from({ length: 8 }, (_, i) => ({ rosterId: i + 1, score: 8 - i }));
+const grades = gradeTeams(eightScores);
+check('the grade curve spans A+ to F across 8 teams',
+  grades.get(1) === 'A+' && grades.get(8) === 'F'
+  && new Set(grades.values()).size === GRADE_CURVE.length);
+
+const records = projectedRecord(eightScores);
+const totalWins = [...records.values()].reduce((sum, r) => sum + r.wins, 0);
+check('every record adds up to a full season',
+  [...records.values()].every((r) => r.wins + r.losses === SEASON_GAMES));
+check('league win total stays close to a zero-sum table',
+  Math.abs(totalWins - 19 * 8) <= 8, `got ${totalWins}, expected close to 152`);
+check('a higher score never projects fewer wins than a lower one',
+  records.get(1).wins >= records.get(8).wins);
+
+const candidatePicks = [
+  { rosterId: 1, name: 'Faller', pickNo: 90, round: 12, ranked: { rank: 10 } }, // huge steal
+  { rosterId: 1, name: 'Reacher', pickNo: 10, round: 2, ranked: { rank: 80 } }, // huge reach
+  { rosterId: 2, name: 'NoData', pickNo: 20, round: 3, ranked: null }, // unranked, excluded
+];
+const candidates = stealsAndReaches(candidatePicks);
+check('unranked picks are never steal/reach candidates', candidates.length === 2);
+check('a pick taken later than its rank is a positive-delta steal',
+  candidates.find((c) => c.name === 'Faller').delta === 80);
+check('a pick taken earlier than its rank is a negative-delta reach',
+  candidates.find((c) => c.name === 'Reacher').delta === -70);
+
+const teamPicks = teamStealAndReach(candidates, 1);
+check('a team\'s steal/reach only looks at their own picks',
+  teamPicks.steal.name === 'Faller' && teamPicks.reach.name === 'Reacher');
+
+// End-to-end smoke test through teamsFromPicks/analyzeDraft with a minimal 2-team league.
+const miniRosterPositions = ['GK', 'D', 'M', 'F', 'BN'];
+// Starters are all drafted right at their rank (delta 0) so neither team's steal/reach
+// signal comes from the top of the roster — only the two bench picks stand out.
+const miniByRosterId = new Map([
+  [1, [
+    { pickNo: 1, round: 1, rosterId: 1, playerId: 'g1', name: 'Keeper', position: 'GK', ranked: null },
+    { pickNo: 5, round: 1, rosterId: 1, playerId: 'd1', name: 'Star Def', position: 'D', ranked: { rank: 5, agg: 5 } },
+    { pickNo: 3, round: 1, rosterId: 1, playerId: 'm1', name: 'Star Mid', position: 'M', ranked: { rank: 3, agg: 3 } },
+    { pickNo: 2, round: 1, rosterId: 1, playerId: 'f1', name: 'Star Fwd', position: 'F', ranked: { rank: 2, agg: 2 } },
+    { pickNo: 130, round: 16, rosterId: 1, playerId: 'b1', name: 'Bench Steal', position: 'M', ranked: { rank: 50, agg: 50 } },
+  ]],
+  [2, [
+    { pickNo: 61, round: 8, rosterId: 2, playerId: 'g2', name: 'Keeper2', position: 'GK', ranked: null },
+    { pickNo: 140, round: 17, rosterId: 2, playerId: 'd2', name: 'Weak Def', position: 'D', ranked: { rank: 140, agg: 140 } },
+    { pickNo: 129, round: 16, rosterId: 2, playerId: 'm2', name: 'Weak Mid', position: 'M', ranked: { rank: 130, agg: 130 } },
+    { pickNo: 120, round: 15, rosterId: 2, playerId: 'f2', name: 'Weak Fwd', position: 'F', ranked: { rank: 120, agg: 120 } },
+    { pickNo: 6, round: 1, rosterId: 2, playerId: 'b2', name: 'Bench Reach', position: 'M', ranked: { rank: 100, agg: 100 } },
+  ]],
+]);
+
+const teams = teamsFromPicks(miniByRosterId, miniRosterPositions);
+check('teamsFromPicks fills one starter per dedicated slot', teams.get(1).starters.length === 4);
+check('teamsFromPicks benches the fifth pick', teams.get(1).bench.length === 1);
+
+const analysis = analyzeDraft({ byRosterId: miniByRosterId, rosterPositions: miniRosterPositions });
+// Only 2 teams in this mini league, so the curve only ever reaches as far as its 2nd
+// rung (A) — the full A+-to-F span is already covered by the 8-team check above.
+check('the stacked mini-team outgrades the weak one',
+  analysis.teams.find((t) => t.rosterId === 1).grade === 'A+'
+  && analysis.teams.find((t) => t.rosterId === 2).grade === 'A');
+check('analyzeDraft finds the draft-wide steal and reach',
+  analysis.draftSteal?.name === 'Bench Steal' && analysis.draftReach?.name === 'Bench Reach');
 
 /* ---------- report ---------- */
 

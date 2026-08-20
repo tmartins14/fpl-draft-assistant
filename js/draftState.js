@@ -134,6 +134,11 @@ export function indexPicks({ picks, playersById, rankedByPlayerId }) {
     const name = (sleeperPlayer?.full_name || '').trim()
       || [pick.metadata?.first_name, pick.metadata?.last_name].filter(Boolean).join(' ').trim();
     const position = sleeperPlayer?.position || pick.metadata?.position || '';
+    // Dual-eligible players (e.g. Szoboszlai is D/M) can legally fill either slot —
+    // Sleeper's own dictionary is the only source for this, metadata never carries it.
+    const positions = sleeperPlayer?.fantasy_positions?.length
+      ? sleeperPlayer.fantasy_positions
+      : [position].filter(Boolean);
 
     if (!name) unresolved.push(pick);
 
@@ -145,6 +150,7 @@ export function indexPicks({ picks, playersById, rankedByPlayerId }) {
       name: name || `Unknown player ${playerId}`,
       team: sleeperPlayer?.team_abbr || pick.metadata?.team || '',
       position,
+      positions,
       ranked,
     };
 

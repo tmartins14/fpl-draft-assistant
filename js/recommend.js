@@ -84,7 +84,7 @@ export function survivalRisk(index, picksUntilMyTurn, unknownReason = 'draft ord
  * Exponential rather than linear: see VALUE_DECAY in config.js. Linear normalisation
  * compresses the entire elite tier into a few percent and lets need outvote talent.
  */
-function baseValueOf(player) {
+export function baseValueOf(player) {
   return Math.exp(-player.agg / VALUE_DECAY);
 }
 

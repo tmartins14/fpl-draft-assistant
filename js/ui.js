@@ -219,22 +219,38 @@ function riskBadge(c) {
  * @param {Set<string>} input.draftedPlayerIds
  * @param {Map<string, Object>} input.pickByPlayerId
  * @param {Object} input.marks      {starred: Set, flagged: Set}
- * @param {Object} input.filters    {pos, query, hideDrafted, groupByRound}
+ * @param {Object} input.filters    {pos, query, hideDrafted, groupByRound, article}
  * @param {number} input.teams
  * @param {number|null} input.myRosterId
  * @param {Array} [input.unranked]  Endgame fallback pool.
+ * @param {Map<string, Object>} [input.articleDataByPlayerId]  Neutral article-mention info.
+ * @param {Map<string, Object>} [input.articlesById]  For titles in the expanded mention detail.
+ * @param {number|null} [input.highDisagreementThreshold]
+ * @param {Set<string>} [input.expandedPlayerIds]  Rows currently showing their mention detail.
  */
 export function renderBoard({
   players, draftedPlayerIds, pickByPlayerId, marks, filters, teams, myRosterId, unranked = [],
+  articleDataByPlayerId = new Map(), articlesById = new Map(), highDisagreementThreshold = null,
+  expandedPlayerIds = new Set(),
 }) {
   const board = $('board');
   board.innerHTML = '';
 
+  const article = filters.article ?? {};
   const query = filters.query.trim().toLowerCase();
   const visible = players.filter((p) => {
-    if (filters.pos !== 'ALL' && p.pos !== filters.pos) return false;
+    if (filters.pos !== 'ALL' && !matchesPositionFilter(p, filters.pos)) return false;
     if (filters.hideDrafted && draftedPlayerIds.has(p.playerId)) return false;
     if (query && !p.name.toLowerCase().includes(query) && !p.team.toLowerCase().includes(query)) return false;
+
+    const entry = articleDataByPlayerId.get(p.playerId);
+    if (article.mentioned && !entry) return false;
+    if (article.staleRisk && !entry?.stale_risk) return false;
+    if (article.conflicts && !entry?.conflict) return false;
+    if (article.highDisagreement && !(
+      entry?.spread != null && highDisagreementThreshold != null && entry.spread >= highDisagreementThreshold
+    )) return false;
+
     return true;
   });
 
@@ -242,6 +258,8 @@ export function renderBoard({
     board.appendChild(div('unranked-note', 'No players match these filters.'));
     return;
   }
+
+  const rowOpts = { draftedPlayerIds, pickByPlayerId, marks, myRosterId, articleDataByPlayerId, expandedPlayerIds };
 
   let lastGroup = null;
   visible.forEach((player, i) => {
@@ -253,7 +271,8 @@ export function renderBoard({
       board.appendChild(div(filters.groupByRound ? 'round-header' : 'tier-header', group));
       lastGroup = group;
     }
-    board.appendChild(playerRow(player, { draftedPlayerIds, pickByPlayerId, marks, myRosterId }));
+    board.appendChild(playerRow(player, rowOpts));
+    appendMentionDetail(board, player, articleDataByPlayerId, articlesById, expandedPlayerIds);
   });
 
   if (unranked.length) {
@@ -262,22 +281,37 @@ export function renderBoard({
       'Ranked pool nearly exhausted — the players below come from Sleeper and have no consensus rank.',
     ));
     for (const player of unranked) {
-      if (filters.pos !== 'ALL' && player.pos !== filters.pos) continue;
+      if (filters.pos !== 'ALL' && !matchesPositionFilter(player, filters.pos)) continue;
       if (query && !player.name.toLowerCase().includes(query)) continue;
-      board.appendChild(playerRow(
-        { ...player, rank: null, agg: null, tier: null },
-        { draftedPlayerIds, pickByPlayerId, marks, myRosterId },
-      ));
+      board.appendChild(playerRow({ ...player, rank: null, agg: null, tier: null }, rowOpts));
     }
   }
 }
 
-function playerRow(player, { draftedPlayerIds, pickByPlayerId, marks, myRosterId }) {
+function appendMentionDetail(board, player, articleDataByPlayerId, articlesById, expandedPlayerIds) {
+  if (!expandedPlayerIds.has(player.playerId)) return;
+  const entry = articleDataByPlayerId.get(player.playerId);
+  if (!entry) return;
+  board.appendChild(mentionDetail(entry, articlesById));
+}
+
+/** "M" for a single-position player, "D/M" for a Sleeper dual-eligible one (e.g. Szoboszlai). */
+function dualPositionLabel(player) {
+  return player.positions?.length > 1 ? player.positions.join('/') : player.pos;
+}
+
+/** A D/M filter tab should also surface dual-eligible players whose primary pos is the other one. */
+function matchesPositionFilter(player, filterPos) {
+  return player.pos === filterPos || !!player.positions?.includes(filterPos);
+}
+
+function playerRow(player, { draftedPlayerIds, pickByPlayerId, marks, myRosterId, articleDataByPlayerId, expandedPlayerIds }) {
   const row = document.createElement('div');
   const drafted = draftedPlayerIds.has(player.playerId);
   const pick = pickByPlayerId.get(player.playerId);
 
   row.className = 'row';
+  row.dataset.playerId = player.playerId ?? '';
   if (drafted) row.classList.add('drafted');
   if (pick && myRosterId != null && pick.rosterId === myRosterId) row.classList.add('mine');
   const mark = marks.get(player.playerId);
@@ -287,8 +321,9 @@ function playerRow(player, { draftedPlayerIds, pickByPlayerId, marks, myRosterId
     span('r-rank', player.rank ? String(player.rank) : '—'),
     span('r-name', player.name),
     span('r-team', player.team),
-    span('r-pos', player.pos),
+    span('r-pos', dualPositionLabel(player)),
     span('r-agg', player.agg != null ? player.agg.toFixed(1) : ''),
+    mentionBadge(player, articleDataByPlayerId, expandedPlayerIds),
   );
 
   if (drafted) {
@@ -297,6 +332,60 @@ function playerRow(player, { draftedPlayerIds, pickByPlayerId, marks, myRosterId
     row.appendChild(markButtons(player, marks));
   }
   return row;
+}
+
+/**
+ * 📄N — neutral, never implies a verdict. 🕒/❗ ride along when the article layer flagged the
+ * player as possibly-stale or named on both sides of an argument; both are informational only.
+ */
+function mentionBadge(player, articleDataByPlayerId, expandedPlayerIds) {
+  const entry = articleDataByPlayerId?.get(player.playerId);
+  if (!entry) return span('r-mentions', '');
+
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'r-mentions';
+  if (expandedPlayerIds?.has(player.playerId)) button.classList.add('open');
+  button.dataset.mentionToggle = player.playerId;
+  button.title = 'Article mentions — click to expand';
+
+  const parts = [`📄${entry.mention_count}`];
+  if (entry.stale_risk) parts.push('🕒');
+  if (entry.conflict) parts.push('❗');
+  button.textContent = parts.join(' ');
+  return button;
+}
+
+function mentionDetail(entry, articlesById) {
+  const wrap = document.createElement('div');
+  wrap.className = 'row-detail';
+
+  for (const m of entry.mentions ?? []) {
+    const block = document.createElement('div');
+    block.className = 'rd-mention';
+
+    const titleBtn = document.createElement('button');
+    titleBtn.type = 'button';
+    titleBtn.className = 'rd-title';
+    titleBtn.dataset.articleJump = m.article_id;
+    titleBtn.textContent = articlesById.get(m.article_id)?.title ?? m.article_id;
+
+    block.append(titleBtn, span('rd-tint', m.tint));
+    block.appendChild(div('rd-text', m.text));
+    wrap.appendChild(block);
+  }
+
+  if (entry.stale_risk && entry.transfer_note) {
+    wrap.appendChild(div('rd-flag', `🕒 Also named in the transfers roundup — earlier takes may predate it: ${entry.transfer_note}`));
+  }
+  if (entry.conflict) {
+    wrap.appendChild(div('rd-flag', '❗ Named in both a positive- and a negative-tinted article — the disagreement is surfaced, not resolved.'));
+  }
+  if (entry.spread != null) {
+    wrap.appendChild(div('rd-spread', `Analyst spread: ${entry.spread}`));
+  }
+
+  return wrap;
 }
 
 /** One scale, strongest to weakest: lock in → lean toward → lean away → never. */
@@ -417,6 +506,181 @@ export function renderPickLog(picks, { myRosterId, teamNameByRosterId }) {
     );
     log.appendChild(li);
   }
+}
+
+/* ---------- articles page ---------- */
+
+/**
+ * @param {Array} articles  Sorted/grouped already (see js/articles.js sortedArticles).
+ */
+export function renderArticlesPage(articles) {
+  const host = $('articleCards');
+  host.innerHTML = '';
+
+  if (!articles.length) {
+    host.appendChild(div('muted', 'No articles found — run tools/build_targets.py after pasting some into content/.'));
+    return;
+  }
+
+  for (const article of articles) {
+    const card = document.createElement('div');
+    card.className = `article-card tint-${article.tint}`;
+    card.dataset.articleId = article.id;
+
+    const head = div('ac-head', '');
+    head.append(span('ac-title', article.title), span('ac-tint', article.tint));
+    card.appendChild(head);
+
+    if (article.has_summary) {
+      const list = document.createElement('ul');
+      list.className = 'article-summary';
+      for (const bullet of article.summary ?? []) {
+        const li = document.createElement('li');
+        li.textContent = bullet;
+        list.appendChild(li);
+      }
+      card.appendChild(list);
+    } else {
+      card.appendChild(div('ac-pending', `summary pending — content/${article.id}.summary.md not found`));
+    }
+
+    const chips = div('article-chips', '');
+    for (const name of article.mentions ?? []) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'chip';
+      chip.dataset.playerJump = name;
+      chip.textContent = name;
+      chips.appendChild(chip);
+    }
+    card.appendChild(chips);
+
+    host.appendChild(card);
+  }
+}
+
+/** Toggles the Board/Articles/Analysis nav — same `hidden`-attribute idiom as the existing panels. */
+export function setView(view) {
+  $('boardPage').hidden = view !== 'board';
+  $('articlesPage').hidden = view !== 'articles';
+  $('analysisPage').hidden = view !== 'analysis';
+  for (const button of document.querySelectorAll('#pageNav button[data-view]')) {
+    button.classList.toggle('active', button.dataset.view === view);
+  }
+}
+
+/* ---------- analysis page ---------- */
+
+const GRADE_TIER_CLASS = { '+': 'a', A: 'a', B: 'b', C: 'c', D: 'd', F: 'f' };
+
+/** First letter of the grade decides the badge color; the whole string (A+, B, ...) is the label. */
+function gradeTierClass(grade) {
+  return GRADE_TIER_CLASS[grade?.[0]] ?? 'c';
+}
+
+/** Rank 1 of 8 fills the bar; rank 8 leaves it nearly empty. GK has no ranking to show. */
+function positionBar(pos, strength) {
+  const row = document.createElement('li');
+  row.appendChild(span('an-pos', pos));
+
+  if (pos === 'GK' || !strength) {
+    row.appendChild(span('an-unranked', 'unranked — pure lottery'));
+    return row;
+  }
+
+  const track = div('an-bar-track', '');
+  const fill = span('', '');
+  fill.style.width = `${((9 - strength.leagueRank) / 8) * 100}%`;
+  track.appendChild(fill);
+  row.appendChild(track);
+  row.appendChild(span('an-pos-rank', `#${strength.leagueRank} in league`));
+  return row;
+}
+
+/**
+ * @param {{
+ *   complete: boolean,
+ *   teams: Array,
+ *   draftSteal: Object|null,
+ *   draftReach: Object|null,
+ *   teamNameByRosterId: Map<number, string>,
+ *   leagueSummary: string,
+ *   blurbByRosterId: Map<number, string>,
+ * }} data
+ */
+export function renderAnalysisPage(data) {
+  const host = $('analysisCards');
+  host.innerHTML = '';
+
+  if (!data?.complete) {
+    host.appendChild(div('muted', 'Draft grades show up once the draft is complete — come back after the last pick.'));
+    return;
+  }
+
+  if (data.leagueSummary || data.draftSteal || data.draftReach) {
+    const summary = div('analysis-summary', '');
+    if (data.leagueSummary) summary.appendChild(div('as-text', data.leagueSummary));
+    const facts = div('as-facts', '');
+    if (data.draftSteal) {
+      facts.appendChild(div('as-fact steal', `🔥 Steal of the draft: ${data.draftSteal.name} — rank ${data.draftSteal.rank}, taken pick ${data.draftSteal.pickNo} (round ${data.draftSteal.round}) by ${data.teamNameByRosterId.get(data.draftSteal.rosterId) ?? `roster ${data.draftSteal.rosterId}`}`));
+    }
+    if (data.draftReach) {
+      facts.appendChild(div('as-fact reach', `🙈 Reach of the draft: ${data.draftReach.name} — rank ${data.draftReach.rank}, taken pick ${data.draftReach.pickNo} (round ${data.draftReach.round}) by ${data.teamNameByRosterId.get(data.draftReach.rosterId) ?? `roster ${data.draftReach.rosterId}`}`));
+    }
+    summary.appendChild(facts);
+    host.appendChild(summary);
+  }
+
+  const grid = div('analysis-cards', '');
+  for (const team of data.teams) {
+    const name = data.teamNameByRosterId.get(team.rosterId) ?? `Roster ${team.rosterId}`;
+    const card = document.createElement('div');
+    card.className = `analysis-card tier-${gradeTierClass(team.grade)}`;
+
+    const head = div('an-head', '');
+    head.appendChild(span('an-grade', team.grade));
+    const headText = div('an-head-text', '');
+    headText.appendChild(div('an-name', name));
+    headText.appendChild(div('an-record', `Projected ${team.record.wins}-${team.record.losses}`));
+    head.appendChild(headText);
+    card.appendChild(head);
+
+    const posList = document.createElement('ul');
+    posList.className = 'an-pos-list';
+    for (const pos of POSITION_ORDER) posList.appendChild(positionBar(pos, team.positionStrength[pos]));
+    card.appendChild(posList);
+
+    if (team.steal) {
+      card.appendChild(div('an-fact steal', `🔥 ${team.steal.name} — rank ${team.steal.rank}, round ${team.steal.round} (pick ${team.steal.pickNo})`));
+    }
+    if (team.reach) {
+      card.appendChild(div('an-fact reach', `🙈 ${team.reach.name} — rank ${team.reach.rank}, round ${team.reach.round} (pick ${team.reach.pickNo})`));
+    }
+
+    const blurb = data.blurbByRosterId?.get(team.rosterId);
+    card.appendChild(div('an-blurb', blurb || 'Recap pending.'));
+
+    grid.appendChild(card);
+  }
+  host.appendChild(grid);
+}
+
+/** Scrolls a board row into view and gives it a brief highlight pulse — the "jump" landing. */
+export function flashRow(playerId) {
+  const row = document.querySelector(`.row[data-player-id="${playerId}"]`);
+  if (!row) return;
+  row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  row.classList.add('jump-highlight');
+  setTimeout(() => row.classList.remove('jump-highlight'), 1400);
+}
+
+/** Scrolls an article card into view — the reverse jump, from a row-detail mention to its card. */
+export function flashArticleCard(articleId) {
+  const card = document.querySelector(`.article-card[data-article-id="${articleId}"]`);
+  if (!card) return;
+  card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  card.classList.add('jump-highlight');
+  setTimeout(() => card.classList.remove('jump-highlight'), 1400);
 }
 
 /* ---------- helpers ---------- */

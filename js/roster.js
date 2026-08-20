@@ -36,14 +36,27 @@ export function parseRosterPositions(rosterPositions = []) {
 }
 
 /**
- * Assign drafted players to starting slots, most-constrained slot first.
+ * Assign drafted players to starting slots: each player takes the narrowest open slot
+ * they qualify for, processed in the order given — which for every real caller is
+ * ascending pick number, i.e. draft order.
  *
- * Order matters: if a midfielder were allowed to take FMD_FLEX while a dedicated M slot
- * sat empty, the need panel would under-report the need for forwards. So each player
- * takes the narrowest slot they qualify for, and players with fewer eligible slots are
- * placed before players with more.
+ * Draft order matters as the processing order, not just narrowness: an earlier version
+ * of this sorted players by how many slots they were eligible for ("most constrained
+ * first"), which quietly broke once dual-eligible players entered the picture. A player
+ * eligible for both D and M (Sleeper's `fantasy_positions`, e.g. Szoboszlai) is
+ * eligible for *more* slots than any single-position player — dedicated D, dedicated M,
+ * and every flex that includes either — so an eligibility-count sort always pushed them
+ * to the back of the queue and let single-position bench filler claim the flex slots
+ * ahead of them, regardless of how good they were. Processing strictly in draft order
+ * instead means the best player at a contested slot — the one taken earliest — wins it,
+ * which is what an actual manager would do, and it still fills narrow dedicated slots
+ * before flex ones because that choice is made fresh for each player as their turn
+ * comes up.
  *
- * @param {Array<{position: string}>} players
+ * `positions` carries Sleeper's dual-eligibility array when available; callers that
+ * only ever knew a single `position` still work unchanged.
+ *
+ * @param {Array<{position: string, positions?: string[]}>} players  In draft order.
  * @param {string[]} starterSlots
  * @returns {{slots: SlotState[], bench: Object[]}}
  */
@@ -54,14 +67,11 @@ export function fillSlots(players, starterSlots) {
     filledBy: null,
   }));
 
-  const ordered = [...players].sort(
-    (a, b) => eligibleSlotCount(a, slots) - eligibleSlotCount(b, slots),
-  );
-
   const bench = [];
-  for (const player of ordered) {
+  for (const player of players) {
+    const positions = eligiblePositionsOf(player);
     const candidates = slots
-      .filter((s) => !s.filledBy && s.eligible.includes(player.position))
+      .filter((s) => !s.filledBy && s.eligible.some((p) => positions.includes(p)))
       .sort((a, b) => a.eligible.length - b.eligible.length);
 
     if (candidates.length) candidates[0].filledBy = player;
@@ -71,8 +81,9 @@ export function fillSlots(players, starterSlots) {
   return { slots, bench };
 }
 
-function eligibleSlotCount(player, slots) {
-  return slots.filter((s) => s.eligible.includes(player.position)).length;
+/** `positions` (dual-eligible) wins when present; a plain single `position` still works. */
+function eligiblePositionsOf(player) {
+  return player.positions?.length ? player.positions : [player.position].filter(Boolean);
 }
 
 /**
