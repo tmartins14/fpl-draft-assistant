@@ -504,3 +504,24 @@ button.ghost.danger:hover { color: var(--danger); border-color: var(--danger); }
 .an-fact.reach { color: var(--danger); }
 
 .an-blurb { font-size: 12px; line-height: 1.55; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+
+.analysis-card.clickable { cursor: pointer; }
+.analysis-card.clickable:hover { border-color: var(--muted); }
+
+.an-toggle-hint {
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.analysis-card.clickable:hover .an-toggle-hint { color: var(--accent); }
+
+.an-roster { list-style: none; margin: 8px 0 0; padding: 0; max-height: 320px; overflow-y: auto; }
+.an-roster li { display: flex; gap: 8px; align-items: center; padding: 3px 0; font-size: 11px; border-top: 1px solid var(--line); }
+.an-roster .ar-round { color: var(--muted); width: 26px; flex: none; }
+.an-roster .ar-no { color: var(--muted); width: 30px; flex: none; font-variant-numeric: tabular-nums; }
+.an-roster .ar-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.an-roster .ar-team { color: var(--muted); width: 34px; flex: none; }
+.an-roster .ar-pos { color: var(--muted); width: 34px; flex: none; text-align: right; }

@@ -67,6 +67,9 @@ const state = {
   // Hand-written post-draft recap prose (content/draft-analysis.json). Optional, same
   // degrade-gracefully rule as targets.json — its absence just means blank blurbs.
   analysisContent: null,
+  // rosterId -> expanded on the Draft Grades page. Click a team card to see its full
+  // draft order; purely a UI toggle, not persisted.
+  expandedAnalysisTeams: new Set(),
   polling: false,
   pollTimer: null,
   backoffMs: 0,
@@ -529,6 +532,7 @@ function render() {
         teamNameByRosterId: state.teamNameByRosterId,
         leagueSummary: state.analysisContent?.leagueSummary ?? '',
         blurbByRosterId,
+        expandedTeamIds: state.expandedAnalysisTeams,
       };
     })()
     : { complete: false };
@@ -836,6 +840,16 @@ function bindEvents() {
   document.getElementById('articleCards').addEventListener('click', (event) => {
     const chip = event.target.closest('button[data-player-jump]');
     if (chip) jumpToPlayer(chip.dataset.playerJump);
+  });
+
+  // Click a Draft Grades team card to expand/collapse its full draft order.
+  document.getElementById('analysisCards').addEventListener('click', (event) => {
+    const card = event.target.closest('.analysis-card');
+    if (!card) return;
+    const rosterId = Number(card.dataset.teamId);
+    if (state.expandedAnalysisTeams.has(rosterId)) state.expandedAnalysisTeams.delete(rosterId);
+    else state.expandedAnalysisTeams.add(rosterId);
+    render();
   });
 }
 

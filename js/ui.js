@@ -597,6 +597,29 @@ function positionBar(pos, strength) {
   return row;
 }
 
+/** "M" for a single-position pick, "D/M" for a dual-eligible one — pick entries carry `position`, not `pos`. */
+function pickPositionLabel(pick) {
+  return pick.positions?.length > 1 ? pick.positions.join('/') : pick.position;
+}
+
+/** A team card's expanded detail: every pick they made, in the order they made it. */
+function teamRosterList(picks) {
+  const list = document.createElement('ol');
+  list.className = 'an-roster';
+  for (const pick of picks) {
+    const li = document.createElement('li');
+    li.append(
+      span('ar-round', `R${pick.round}`),
+      span('ar-no', `#${pick.pickNo}`),
+      span('ar-name', pick.name),
+      span('ar-team', pick.team),
+      span('ar-pos', pickPositionLabel(pick)),
+    );
+    list.appendChild(li);
+  }
+  return list;
+}
+
 /**
  * @param {{
  *   complete: boolean,
@@ -606,6 +629,7 @@ function positionBar(pos, strength) {
  *   teamNameByRosterId: Map<number, string>,
  *   leagueSummary: string,
  *   blurbByRosterId: Map<number, string>,
+ *   expandedTeamIds: Set<number>,
  * }} data
  */
 export function renderAnalysisPage(data) {
@@ -634,8 +658,10 @@ export function renderAnalysisPage(data) {
   const grid = div('analysis-cards', '');
   for (const team of data.teams) {
     const name = data.teamNameByRosterId.get(team.rosterId) ?? `Roster ${team.rosterId}`;
+    const expanded = data.expandedTeamIds?.has(team.rosterId) ?? false;
     const card = document.createElement('div');
-    card.className = `analysis-card tier-${gradeTierClass(team.grade)}`;
+    card.className = `analysis-card clickable tier-${gradeTierClass(team.grade)}`;
+    card.dataset.teamId = String(team.rosterId);
 
     const head = div('an-head', '');
     head.appendChild(span('an-grade', team.grade));
@@ -659,6 +685,9 @@ export function renderAnalysisPage(data) {
 
     const blurb = data.blurbByRosterId?.get(team.rosterId);
     card.appendChild(div('an-blurb', blurb || 'Recap pending.'));
+
+    card.appendChild(div('an-toggle-hint', expanded ? 'Hide draft order ▾' : 'Show draft order ▸'));
+    if (expanded) card.appendChild(teamRosterList(team.picks));
 
     grid.appendChild(card);
   }

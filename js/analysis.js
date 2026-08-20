@@ -21,6 +21,7 @@
  * @property {Record<string, {value: number, leagueRank: number}>} positionStrength
  * @property {Object|null} steal   Best (pickNo - rank) delta on this team, or null.
  * @property {Object|null} reach   Worst delta on this team, or null.
+ * @property {Array} picks         Every pick this team made, in draft order.
  */
 
 import { BENCH_WEIGHT, GRADE_CURVE, RECORD_STEEPNESS, SEASON_GAMES } from './config.js';
@@ -209,6 +210,8 @@ export function analyzeDraft({ byRosterId, rosterPositions }) {
 
   const teamResults = [...teams.keys()].map((rosterId) => {
     const { steal, reach } = teamStealAndReach(candidates, rosterId);
+    // Draft order, not roster order — this is what a "clicked" team card expands to.
+    const picks = [...(byRosterId.get(rosterId) ?? [])].sort((a, b) => a.pickNo - b.pickNo);
     return {
       rosterId,
       score: Number((scoreByRoster.get(rosterId) ?? 0).toFixed(3)),
@@ -217,6 +220,7 @@ export function analyzeDraft({ byRosterId, rosterPositions }) {
       positionStrength: strengths.get(rosterId),
       steal,
       reach,
+      picks,
     };
   });
   teamResults.sort((a, b) => b.score - a.score);
